@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: 'aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android' }
+        with: { targets: 'aarch64-linux-android' }
       - uses: swatinem/rust-cache@v2
         with: { workspaces: 'src-tauri -> target' }
       - run: npm ci
@@ -33,13 +33,32 @@ jobs:
           echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
       - name: Android init
         run: npx tauri android init --ci
+      # Сборка для arm64 — все современные телефоны.
+      # Если добавлен секрет ANDROID_KEYSTORE_B64 — релизная сборка, подписанная постоянным ключом
+      # (новые версии ставятся поверх старой без потери данных). Без него — отладочная сборка.
       - name: Build APK
-        run: npx tauri android build --apk --debug --ci
+        env: { HAS_KEY: '${{ secrets.ANDROID_KEYSTORE_B64 != '''' }}' }
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then npx tauri android build --apk --target aarch64 --ci
+          else npx tauri android build --apk --target aarch64 --debug --ci; fi
+      - name: Sign APK
+        env:
+          KS: '${{ secrets.ANDROID_KEYSTORE_B64 }}'
+          KP: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}'
+        run: |
+          IN=$(find src-tauri/gen/android -name '*.apk' | grep -v unaligned | head -1)
+          echo "APK: $IN"
+          if [ -z "$KS" ]; then cp "$IN" final.apk; exit 0; fi
+          echo "$KS" | base64 -d > release.p12
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 "$IN" aligned.apk
+          "$BT/apksigner" sign --ks release.p12 --ks-type PKCS12 --ks-pass env:KP --ks-key-alias afthormis --out final.apk aligned.apk
+          "$BT/apksigner" verify final.apk
+          rm -f release.p12
       - name: Attach APK to latest release
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
           TAG="v$(node -p "require('./package.json').version")"
-          APK=$(find src-tauri/gen/android -name '*.apk' | head -1)
-          echo "APK: $APK"
-          cp "$APK" "AFTHORMIS-$TAG-android.apk"
+          cp final.apk "AFTHORMIS-$TAG-android.apk"
+          ls -la "AFTHORMIS-$TAG-android.apk"
           gh release upload "$TAG" "AFTHORMIS-$TAG-android.apk" --clobber
