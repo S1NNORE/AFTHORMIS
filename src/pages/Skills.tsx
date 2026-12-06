@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { Plus, Trophy, Trash2, Pencil } from 'lucide-react'
 import { useStore, pickData } from '../store'
-import { Bar, Modal, Ring, Empty } from '../components/ui'
+import { Bar, Modal, Ring, Empty, Seg } from '../components/ui'
+import { AiChat } from '../components/AiChat'
+import { X } from 'lucide-react'
+import { uid } from '../util'
 import { Icon, ICON_CHOICES } from '../components/icons'
 import { skillXp } from '../derived'
 import { levelFromXp, fmtDate, dayKey, fmtHours } from '../util'
-import { TASK_CATEGORIES, type Skill, type TaskCategory } from '../types'
+import { TASK_CATEGORIES, type Skill, type TaskCategory, type LearnItem } from '../types'
 
 function SkillForm({ init, onClose }: { init?: Skill; onClose: () => void }) {
   const s = useStore()
@@ -47,8 +50,56 @@ function ResultForm({ onClose, skillId }: { onClose: () => void; skillId?: strin
   )
 }
 
+function Learning() {
+  const s = useStore()
+  const [sk, setSk] = useState(s.skills[0]?.id || '')
+  const [f, setF] = useState({ title: '', type: 'course' as LearnItem['type'], url: '' })
+  const [pm, setPm] = useState({ minutes: '', note: '' })
+  const items = s.learning.filter(l => l.skillId === sk)
+  const prac = s.practice.filter(p => p.skillId === sk).sort((a, b) => b.at - a.at)
+  const cur = s.skills.find(x => x.id === sk)
+  if (!s.skills.length) return <Empty icon="Brain" title="Сначала добавь навык" />
+  return (
+    <div className="grid" style={{ gridTemplateColumns: 'minmax(200px,260px) minmax(0,1fr)', alignItems: 'start' }}>
+      <div className="panel" style={{ padding: 10 }}>{s.skills.map(x => <div key={x.id} className={`nav-item${x.id === sk ? ' on' : ''}`} onClick={() => setSk(x.id)}><Icon name={x.icon} size={15} color={x.color} />{x.name}<span className="count">{s.learning.filter(l => l.skillId === x.id && !l.done).length || ''}</span></div>)}</div>
+      <div className="col" style={{ gap: 16 }}>
+        <div className="panel">
+          <div className="h2" style={{ fontSize: 13, marginBottom: 12 }}>План обучения: {cur?.name}</div>
+          <div className="row wrap">
+            <input className="input" style={{ flex: '2 1 220px' }} placeholder="Курс, книга, видео, практический проект…" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+            <select className="select" style={{ width: 'auto' }} value={f.type} onChange={e => setF({ ...f, type: e.target.value as any })}>{Object.entries(LT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input className="input" style={{ flex: '1 1 160px' }} placeholder="ссылка" value={f.url} onChange={e => setF({ ...f, url: e.target.value })} />
+            <button className="btn gold" onClick={() => { if (!f.title.trim()) return; s.put('learning', { id: uid(), skillId: sk, title: f.title.trim(), type: f.type, url: f.url || undefined, progress: 0, done: false, createdAt: Date.now() }); setF({ ...f, title: '', url: '' }) }}><Plus size={14} /></button>
+          </div>
+          <div className="col" style={{ gap: 8, marginTop: 12 }}>
+            {items.map(l => (
+              <div key={l.id} className="task" style={{ cursor: 'default', alignItems: 'center', opacity: l.done ? .6 : 1 }}>
+                <span className="tag">{LT[l.type]}</span>
+                <div className="grow"><div style={{ fontWeight: 600 }}>{l.url ? <a href={l.url} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{l.title}</a> : l.title}</div>
+                  <div className="row" style={{ gap: 8, marginTop: 6 }}><input type="range" min={0} max={100} step={5} value={l.progress} className="mood" style={{ flex: 1 }} onChange={e => s.patch('learning', l.id, { progress: +e.target.value, done: +e.target.value >= 100 })} /><b className="mono" style={{ width: 40 }}>{l.progress}%</b></div></div>
+                <button className="btn ghost icon sm" onClick={() => s.remove('learning', l.id)}><X size={12} /></button>
+              </div>
+            ))}
+            {!items.length && <div className="mute2" style={{ fontSize: 13 }}>Добавь, что будешь изучать. Попроси ИИ составить план — он сам добавит пункты.</div>}
+          </div>
+        </div>
+        <div className="panel">
+          <div className="h2" style={{ fontSize: 13, marginBottom: 12 }}>Практика</div>
+          <div className="row"><input type="number" className="input" style={{ width: 120 }} placeholder="минут" value={pm.minutes} onChange={e => setPm({ ...pm, minutes: e.target.value })} /><input className="input" placeholder="что делал" value={pm.note} onChange={e => setPm({ ...pm, note: e.target.value })} />
+            <button className="btn gold" onClick={() => { if (!+pm.minutes) return; s.put('practice', { id: uid(), skillId: sk, at: Date.now(), minutes: +pm.minutes, note: pm.note }); setPm({ minutes: '', note: '' }) }}><Plus size={14} />Записать</button></div>
+          <div className="row between mute" style={{ fontSize: 13, margin: '12px 0 6px' }}><span>Всего практики</span><b className="gold">{Math.round(prac.reduce((a, p) => a + p.minutes, 0) / 6) / 10} ч</b></div>
+          {prac.slice(0, 10).map(p => <div key={p.id} className="row" style={{ gap: 10, fontSize: 13, padding: '5px 0', borderBottom: '1px solid var(--line)' }}><span className="mute2">{fmtDate(p.at)}</span><b>{p.minutes} мин</b><span className="grow mute">{p.note}</span><button className="btn ghost icon sm" onClick={() => s.remove('practice', p.id)}><X size={11} /></button></div>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const LT: Record<LearnItem['type'], string> = { course: 'Курс', book: 'Книга', video: 'Видео', practice: 'Практика', project: 'Проект', other: 'Другое' }
+
 export default function Skills() {
   const s = useStore()
+  const [tab, setTab] = useState<'skills' | 'learn' | 'ai'>('skills')
   const d = pickData(s)
   const [edit, setEdit] = useState<Skill | 'new' | null>(null)
   const [res, setRes] = useState<string | false>(false)
@@ -57,8 +108,11 @@ export default function Skills() {
     <>
       <div className="page-head">
         <div><div className="eyebrow">Древо навыков</div><div className="h1" style={{ marginTop: 6 }}>Умения и результаты</div></div>
-        <div className="row"><button className="btn" onClick={() => setRes('')}><Trophy size={14} />Результат</button><button className="btn gold" onClick={() => setEdit('new')}><Plus size={14} />Навык</button></div>
+        <div className="row"><Seg value={tab} onChange={setTab} options={[['skills', 'Навыки'], ['learn', 'Обучение и практика'], ['ai', 'Наставник']]} /><button className="btn" onClick={() => setRes('')}><Trophy size={14} />Результат</button><button className="btn gold" onClick={() => setEdit('new')}><Plus size={14} />Навык</button></div>
       </div>
+      {tab === 'learn' && <Learning />}
+      {tab === 'ai' && <AiChat section="skills" />}
+      {tab === 'skills' && <>
       <div className="mute" style={{ marginTop: -10, marginBottom: 18, fontSize: 13 }}>Опыт копится сам: 60 XP за час работы в связанных проектах, 25 XP за закрытую задачу нужного раздела, 40 XP за записанный результат.</div>
       {groups.map(g => (
         <div key={g} style={{ marginBottom: 22 }}>
@@ -105,6 +159,7 @@ export default function Skills() {
         })}
         {!s.results.length && <Empty icon="Trophy" title="Пока нет результатов" text="Первые 100 игроков, сданный экзамен, 1000 подписчиков — записывай всё." />}
       </div>
+      </>}
       {edit && <SkillForm init={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
       {res !== false && <ResultForm skillId={res || undefined} onClose={() => setRes(false)} />}
     </>

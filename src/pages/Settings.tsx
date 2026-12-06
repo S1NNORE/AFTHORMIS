@@ -9,6 +9,7 @@ import { Thumb } from '../components/ui'
 import type { Theme } from '../types'
 import { Palette } from 'lucide-react'
 import { UpdatesPanel } from '../components/Updates'
+import { uploadFiles } from './Gallery'
 import { useStore } from '../store'
 import { exportBackup, exportMarkdownZip, importBackup, isTauri, pickFolder, changeDataFolder } from '../bridge'
 import { NAV } from '../nav'
@@ -115,6 +116,10 @@ function Appearance() {
         <div className="col" style={{ gap: 10 }}>
           <div className="row between"><span>Своё фоновое изображение</span><ImagePick small value={t.bgImage} onChange={id => set({ bgImage: id })}>{t.bgImage ? 'Сменить' : 'Выбрать файл'}</ImagePick></div>
           {t.bgImage && <div style={{ height: 90, borderRadius: 10, overflow: 'hidden' }}><Thumb id={t.bgImage} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>}
+          <div className="row between"><span>Видео на фон</span><span className="row" style={{ gap: 4 }}>
+            <label className="btn sm">{t.bgVideo ? 'Сменить видео' : 'Выбрать видео'}<input type="file" accept="video/*" hidden onChange={async e => { const f = e.target.files?.[0]; if (!f) return; const [id] = await uploadFiles([f], { tags: ['оформление'], caption: 'Фон' }); if (id) { s.patch('media', id, { hidden: true }); set({ bgVideo: id }) } }} /></label>
+            {t.bgVideo && <button className="btn ghost sm" onClick={() => set({ bgVideo: undefined })}>Убрать</button>}</span></div>
+          <div className="mute2" style={{ fontSize: 12 }}>Видео играет без звука по кругу. Лучше короткое (10–30 с) и не очень яркое — затемнение и размытие ниже работают и для него.</div>
           <label className="row between"><span>Затемнение фона</span><span className="row" style={{ gap: 8 }}><input type="range" min={0} max={95} value={t.bgDim} onChange={e => set({ bgDim: +e.target.value })} className="mood" style={{ width: 140 }} /><b className="mono">{t.bgDim}%</b></span></label>
           <label className="row between"><span>Размытие фона</span><span className="row" style={{ gap: 8 }}><input type="range" min={0} max={30} value={t.bgBlur} onChange={e => set({ bgBlur: +e.target.value })} className="mood" style={{ width: 140 }} /><b className="mono">{t.bgBlur}px</b></span></label>
           <div className="mute2" style={{ fontSize: 12 }}>Свои картинки можно поставить и на проекты, персонажей, задачи, события и тайтлы — кнопки «Обложка», «Иконка», «Фон» на их страницах.</div>

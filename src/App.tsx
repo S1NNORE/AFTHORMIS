@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { Search, Zap, Bot, Pause, Play, Square, Coffee, Briefcase, Feather } from 'lucide-react'
 import { useStore, pickData } from './store'
-import { NAV, FUN_NAV } from './nav'
+import { NAV, SECTIONS, ROUTE_SECTION, goTo, type SectionId } from './nav'
+import Mind from './pages/Mind'
+import Refs from './pages/Refs'
+import Fitness from './pages/Fitness'
+import ProfilePage from './pages/Profile'
+import SectionsPage from './pages/Sections'
+import { useBlobUrl, Thumb } from './components/ui'
 import Fun, { TitlePage } from './pages/Fun'
 import Recap from './pages/Recap'
 import { applyTheme } from './theme'
 import { UpdateBanner, WhatsNew, runCheck } from './components/Updates'
-import { Briefcase as BriefIcon, Popcorn } from 'lucide-react'
 import { Icon } from './components/icons'
 import { QuickNote } from './components/QuickNote'
 import { Palette } from './components/Palette'
@@ -21,7 +26,7 @@ import ProjectPage from './pages/ProjectPage'
 import EntityPage from './pages/EntityPage'
 import Board from './pages/Board'
 import TaskPage from './pages/TaskPage'
-import Journal from './pages/Journal'
+
 import Gallery from './pages/Gallery'
 import Focus from './pages/Focus'
 import Stats from './pages/Stats'
@@ -38,8 +43,8 @@ import { startAutoSync } from './sync'
 
 const PAGES: Record<string, () => JSX.Element> = {
   dashboard: Dashboard, projects: Projects, project: ProjectPage, entity: EntityPage, board: Board, task: TaskPage,
-  journal: Journal, gallery: Gallery, focus: Focus, stats: Stats, skills: Skills, plans: Plans, trophies: Trophies,
-  inbox: InboxPage, claude: Claude, settings: SettingsPage, schedule: Schedule, fun: Fun, title: TitlePage, recap: Recap,
+  gallery: Gallery, focus: Focus, stats: Stats, skills: Skills, plans: Plans, trophies: Trophies,
+  inbox: InboxPage, claude: Claude, settings: SettingsPage, schedule: Schedule, fun: Fun, title: TitlePage, recap: Recap, mind: Mind, journal: Mind, refs: Refs, body: Fitness, profile: ProfilePage, sections: SectionsPage,
 }
 
 const IDLE_GRACE = 2 * 60_000 // до 2 минут без мыши — это «думаю», не простой
@@ -179,8 +184,10 @@ function Sidebar() {
   const fp = s.projects.find(p => p.id === f.projectId)
   const today = todayMs(d) + (f.running ? f.activeMs + f.idleMs : 0)
   const groups: [string, string][] = [['main', ''], ['grow', 'Рост'], ['tools', 'Инструменты']]
-  const WORK_ONLY = ['dashboard', 'projects', 'project', 'entity', 'board', 'task', 'focus', 'gallery', 'plans', 'stats', 'skills', 'trophies', 'inbox', 'claude']
-  const mode = ['fun', 'title'].includes(s.route) ? 'fun' : WORK_ONLY.includes(s.route) ? 'work' : s.settings.mode || 'work'
+  const section: SectionId = ROUTE_SECTION[s.route] || (s.settings.mode as SectionId) || 'work'
+  useEffect(() => { if (ROUTE_SECTION[s.route] && s.settings.mode !== ROUTE_SECTION[s.route]) s.setSettings({ mode: ROUTE_SECTION[s.route] as any }) }, [s.route])
+  const sec = SECTIONS.find(x => x.id === section)!
+  const isOn = (id: string) => { const [r, tab] = id.split(':'); return s.route === r && (!tab || (s.params.tab || SECTIONS.find(x => x.nav.some(n => n.id === id))?.home.split(':')[1]) === tab) }
   return (
     <aside className="side">
       <div className="brand" onClick={() => s.go('dashboard')}>
@@ -196,25 +203,34 @@ function Sidebar() {
         </div>
       )}
 
-      <div className="mode-switch">
-        <button className={mode === 'work' ? 'on' : ''} onClick={() => { s.setSettings({ mode: 'work' }); s.go('dashboard') }}><BriefIcon size={13} />Работа</button>
-        <button className={mode === 'fun' ? 'on' : ''} onClick={() => { s.setSettings({ mode: 'fun' }); s.go('fun', { tab: 'now' }) }}><Popcorn size={13} />Досуг</button>
+      <div className="sections">
+        {SECTIONS.map(x => (
+          <button key={x.id} className={section === x.id ? 'on' : ''} style={{ ['--sc' as any]: x.color }} title={x.label} onClick={() => { s.setSettings({ mode: x.id as any }); goTo(s.go, x.home) }}>
+            <Icon name={x.icon} size={17} /><span>{x.short}</span>
+          </button>
+        ))}
       </div>
+      <div className="nav-label" style={{ color: sec.color }}>{sec.label}</div>
 
-      {mode === 'fun' ? (
+      {section !== 'work' ? (
         <>
-          {FUN_NAV.map(n => {
-            const [r, tab] = n.id.split(':')
-            const on = tab ? s.route === 'fun' && (s.params.tab || 'now') === tab : s.route === r
-            return <button key={n.id} className={`nav-item${on ? ' on' : ''}`} onClick={() => s.go(r, tab ? { tab } : {})}><Icon name={n.icon} size={17} />{n.label}
-              {n.id === 'fun:now' && s.titles.filter(t => t.status === 'active').length > 0 && <span className="count">{s.titles.filter(t => t.status === 'active').length}</span>}</button>
-          })}
-          <div className="nav-label">Сейчас идёт</div>
-          {s.titles.filter(t => t.status === 'active').slice(0, 8).map(t => (
-            <button key={t.id} className={`nav-item${s.route === 'title' && s.params.id === t.id ? ' on' : ''}`} onClick={() => s.go('title', { id: t.id })}>
-              <span className="proj-dot" style={{ background: t.color || 'var(--gold)' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
-            </button>
+          {sec.nav.map(n => (
+            <button key={n.id} className={`nav-item${isOn(n.id) ? ' on' : ''}`} onClick={() => goTo(s.go, n.id)}><Icon name={n.icon} size={17} />{n.label}
+              {n.id === 'fun:now' && s.titles.filter(t => t.status === 'active').length > 0 && <span className="count">{s.titles.filter(t => t.status === 'active').length}</span>}
+              {n.id === 'refs' && s.refs.filter(r => r.status === 'todo').length > 0 && <span className="count">{s.refs.filter(r => r.status === 'todo').length}</span>}</button>
           ))}
+          {section === 'fun' && s.titles.some(t => t.status === 'active') && <>
+            <div className="nav-label">Сейчас идёт</div>
+            {s.titles.filter(t => t.status === 'active').slice(0, 8).map(t => (
+              <button key={t.id} className={`nav-item${s.route === 'title' && s.params.id === t.id ? ' on' : ''}`} onClick={() => s.go('title', { id: t.id })}>
+                <span className="proj-dot" style={{ background: t.color || 'var(--gold)' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
+              </button>
+            ))}
+          </>}
+          {section === 'refs' && [...new Set(s.refs.flatMap(r => r.tags))].length > 0 && <>
+            <div className="nav-label">Теги</div>
+            <div className="row wrap" style={{ gap: 4, padding: '0 8px' }}>{[...new Set(s.refs.flatMap(r => r.tags))].slice(0, 20).map(t => <span key={t} className="tag">#{t}</span>)}</div>
+          </>}
         </>
       ) : (<>
       {groups.map(([g, label]) => (
@@ -238,6 +254,10 @@ function Sidebar() {
       </>)}
 
       <div style={{ marginTop: 'auto', paddingTop: 16 }}>
+        <div className="nav-item" style={{ marginBottom: 8, ...(s.route === 'profile' ? { color: 'var(--gold2)', background: 'var(--gold-dim)' } : {}) }} onClick={() => s.go('profile')}>
+          <div style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', border: '1.5px solid var(--gold)', display: 'grid', placeItems: 'center', flex: 'none' }}>{s.settings.profile?.avatar ? <Thumb id={s.settings.profile.avatar} style={{ width: 28, height: 28, objectFit: 'cover' }} /> : <Icon name="UserCheck" size={14} />}</div>
+          <span className="grow">{s.settings.profile?.name || s.settings.userName}</span><span className="mute2" style={{ fontSize: 11 }}>профиль</span>
+        </div>
         <div className="panel" style={{ padding: 12 }}>
           <div className="row between"><span className="eyebrow">Уровень разработчика</span><b className="gold" style={{ fontFamily: 'var(--head)', fontSize: 18 }}>{lvl.lvl}</b></div>
           <Bar v={lvl.progress * 100} thin style={{ marginTop: 8 }} />
@@ -302,19 +322,24 @@ function Topbar() {
   )
 }
 
+function BgVideo() {
+  const t = useStore(s => s.settings.theme)
+  const u = useBlobUrl(t?.bgVideo)
+  if (!u) return null
+  return <video src={u} autoPlay muted loop playsInline style={{ position: 'fixed', inset: -20, width: 'calc(100% + 40px)', height: 'calc(100% + 40px)', objectFit: 'cover', zIndex: 0, pointerEvents: 'none', opacity: 1 - (t!.bgDim / 100), filter: `blur(${t!.bgBlur}px)` }} />
+}
+
 function MobileNav() {
   const s = useStore()
-  const fun = s.settings.mode === 'fun'
-  const items = fun ? [['fun:now', 'Play', 'Сейчас'], ['fun:library', 'Images', 'Библиотека'], ['recap', 'Sparkles', 'Итоги'], ['journal', 'NotebookPen', 'Дневник'], ['mode', 'Briefcase', 'Работа']]
-    : [['dashboard', 'Castle', 'Панель'], ['schedule', 'CalendarCheck', 'Расписание'], ['board', 'Target', 'Задачи'], ['journal', 'NotebookPen', 'Дневник'], ['more', 'Layers', 'Ещё']]
+  const section = ROUTE_SECTION[s.route] || (s.settings.mode as SectionId) || 'work'
+  const sec = SECTIONS.find(x => x.id === section)!
+  const items = section === 'work'
+    ? [['dashboard', 'Castle', 'Панель'], ['schedule', 'CalendarCheck', 'Расписание'], ['board', 'Target', 'Задачи'], ['focus', 'Timer', 'Фокус'], ['sections', 'Layers', 'Разделы']]
+    : [...sec.nav.slice(0, 4).map(n => [n.id, n.icon, n.label.split(' ')[0]]), ['sections', 'Layers', 'Разделы']]
   return (
     <nav className="mobile-nav">
       {items.map(([id, ic, l]) => (
-        <button key={id} className={s.route === id.split(':')[0] && (!id.includes(':') || (s.params.tab || 'now') === id.split(':')[1]) ? 'on' : ''} onClick={() => {
-          if (id === 'mode') { s.setSettings({ mode: 'work' }); s.go('dashboard') }
-          else if (id === 'more') s.go('settings')
-          else { const [r, tab] = id.split(':'); s.go(r, tab ? { tab } : {}) }
-        }}><Icon name={ic} size={20} />{l}</button>
+        <button key={id} className={s.route === id.split(':')[0] && (!id.includes(':') || s.params.tab === id.split(':')[1]) ? 'on' : ''} onClick={() => goTo(s.go, id)}><Icon name={ic} size={20} />{l}</button>
       ))}
     </nav>
   )
@@ -358,6 +383,7 @@ export default function App() {
   if (!s.settings.onboarded && !s.projects.length) return <Onboarding />
   return (
     <div className={`app${s.settings.reduceMotion ? ' reduce-motion' : ''}`} data-tauri={isTauri() ? '1' : '0'}>
+      <BgVideo />
       <Sidebar />
       <main className="main">
         <Topbar />

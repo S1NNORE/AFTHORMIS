@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Upload, Trash2, Star, Columns2, Play, Pause, X, ChevronLeft, ChevronRight, Download, Image as Img } from 'lucide-react'
 import { useStore } from '../store'
-import { Thumb, Modal, Seg, Empty, useBlobUrl, ProjBadge } from '../components/ui'
+import { Thumb, Modal, Seg, Empty, useBlobUrl, ProjBadge, Portal } from '../components/ui'
 import { putBlob, makeThumb, delBlob, getBlob } from '../media'
 import { uid, dayKey, fmtDate, monthName, parseDay, download } from '../util'
 import type { MediaItem } from '../types'
@@ -62,7 +62,7 @@ function Cinema({ list, onClose }: { list: MediaItem[]; onClose: () => void }) {
   if (!m) return null
   const p = s.projects.find(x => x.id === m.projectId)
   return (
-    <div className="overlay" style={{ background: '#03050A', padding: 0, placeItems: 'center', zIndex: 150 }}>
+    <Portal><div className="overlay" style={{ background: '#03050A', padding: 0, placeItems: 'center', zIndex: 150 }}>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
         {url && (m.type === 'video'
           ? <video key={m.id} src={url} autoPlay muted={false} controls onEnded={() => setI(x => (x + 1) % list.length)} style={{ maxWidth: '100%', maxHeight: '100%' }} />
@@ -80,7 +80,7 @@ function Cinema({ list, onClose }: { list: MediaItem[]; onClose: () => void }) {
         </div>
         <div className="row" style={{ gap: 3, marginTop: 14 }}>{list.map((x, k) => <i key={x.id} onClick={() => setI(k)} style={{ flex: 1, height: 3, borderRadius: 2, cursor: 'pointer', background: k <= i ? 'var(--gold)' : 'rgba(255,255,255,.2)' }} />)}</div>
       </div>
-    </div>
+    </div></Portal>
   )
 }
 

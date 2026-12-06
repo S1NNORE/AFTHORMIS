@@ -402,3 +402,8 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.sections { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 4px; }
+.sections button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); color: var(--mute); cursor: pointer; font-size: 10.5px; font-weight: 700; transition: .15s; }
+.sections button:hover { color: var(--text); border-color: var(--line2); }
+.sections button.on { color: var(--sc); border-color: color-mix(in srgb, var(--sc) 55%, transparent); background: color-mix(in srgb, var(--sc) 13%, transparent); box-shadow: 0 0 16px -6px var(--sc); }

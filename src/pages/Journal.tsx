@@ -58,7 +58,7 @@ function MoodChart({ points, wake }: { points: { at: number; value: number }[]; 
   )
 }
 
-function Diary() {
+export function Diary() {
   const s = useStore()
   const [sel, setSel] = useState(s.params.date || dayKey())
   const [month, setMonth] = useState(() => { const d = parseDay(sel); return new Date(d.getFullYear(), d.getMonth(), 1) })
@@ -174,6 +174,7 @@ function Diary() {
 
           <div className="grid g2" style={{ marginTop: 14 }}>
             <label className="field"><span>Слово дня</span><input className="input" value={draft.wordOfDay} onChange={e => save({ wordOfDay: e.target.value })} placeholder="Миграция" /></label>
+            <div className="field" style={{ gridColumn: '1 / -1' }}><span>Оценка дня · <b className="gold">{draft.dayRating ?? '—'}</b>/10</span><div className="row wrap" style={{ gap: 4 }}>{Array.from({ length: 10 }, (_, i) => i + 1).map(n => <button key={n} className="btn sm" style={{ minWidth: 34, ...(draft.dayRating === n ? { background: moodColor(n * 10), color: '#0A0A0A', borderColor: moodColor(n * 10) } : {}) }} onClick={() => save({ dayRating: n })}>{n}</button>)}</div></div>
             <label className="field"><span>Событие дня</span><input className="input" value={draft.eventOfDay} onChange={e => save({ eventOfDay: e.target.value })} placeholder="Начал вести несколько игр" /></label>
           </div>
           {dayEvents.length > 0 && <div className="row wrap" style={{ gap: 6, marginTop: 10 }}><span className="eyebrow" style={{ marginRight: 4 }}>По расписанию:</span>{dayEvents.map(o => <span key={o.ev.id} className="tag" style={{ cursor: 'pointer' }} onClick={() => s.go('schedule')}>{o.time ? o.time + ' ' : ''}{o.title}</span>)}</div>}

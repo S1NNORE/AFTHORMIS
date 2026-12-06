@@ -19,7 +19,7 @@ interface UI {
   locked: boolean
 }
 
-export const COLLECTIONS = ['projects', 'tasks', 'entities', 'journal', 'media', 'sessions', 'skills', 'results', 'plans', 'notes', 'activity', 'events', 'memories', 'specialDays', 'chats', 'titles'] as const
+export const COLLECTIONS = ['projects', 'tasks', 'entities', 'journal', 'media', 'sessions', 'skills', 'results', 'plans', 'notes', 'activity', 'events', 'memories', 'specialDays', 'chats', 'titles', 'refs', 'learning', 'practice', 'exercises', 'workouts', 'programs', 'body', 'prs', 'foods', 'meals', 'water', 'aiChats'] as const
 type CollKey = (typeof COLLECTIONS)[number]
 
 interface Actions {
@@ -87,6 +87,9 @@ interface Actions {
   deleteMessage: (chatId: ID, msgId: ID) => void
   deleteChat: (id: ID) => void
   logMood: (value: number, note?: string) => void
+  put: <K extends CollKey>(k: K, item: AppData[K] extends (infer T)[] ? T : never) => void
+  patch: <K extends CollKey>(k: K, id: ID, p: Partial<AppData[K] extends (infer T)[] ? T : never>) => void
+  remove: (k: CollKey, id: ID) => void
   addTitle: (t: Partial<Title> & Pick<Title, 'name' | 'kind'>) => Title
   updateTitle: (id: ID, patch: Partial<Title>) => void
   deleteTitle: (id: ID) => void
@@ -329,6 +332,9 @@ export const useStore = create<Store>()(persist((set, get) => {
       get().upsertJournal({ ...(j || {}), date: k, moodLog: log2, mood: avg })
     },
 
+    put: (k, item) => mut(d => { (d as any)[k] = [item, ...(d as any)[k]] }),
+    patch: (k, id, p) => mut(d => { (d as any)[k] = (d as any)[k].map((x: any) => x.id === id ? { ...x, ...p } : x) }),
+    remove: (k, id) => mut(d => { (d as any)[k] = (d as any)[k].filter((x: any) => x.id !== id) }),
     addTitle: t => {
       const x: Title = { id: uid(), status: 'planned', progress: {}, minutesSpent: 0, timesCompleted: 0, review: '', ideas: [], log: [], tags: [], createdAt: Date.now(), ...t }
       mut(d => { d.titles.unshift(x) })
@@ -354,7 +360,7 @@ export function pickData(s: Store): AppData {
     version: s.version, projects: s.projects, tasks: s.tasks, entities: s.entities, journal: s.journal, media: s.media,
     sessions: s.sessions, skills: s.skills, results: s.results, plans: s.plans, notes: s.notes, activity: s.activity,
     achievements: s.achievements, settings: s.settings, events: s.events, memories: s.memories, specialDays: s.specialDays,
-    chats: s.chats, titles: s.titles, deleted: s.deleted, stamps: s.stamps, deviceId: s.deviceId, savedAt: s.savedAt,
+    chats: s.chats, titles: s.titles, refs: s.refs, learning: s.learning, practice: s.practice, exercises: s.exercises, workouts: s.workouts, programs: s.programs, body: s.body, prs: s.prs, foods: s.foods, meals: s.meals, water: s.water, aiChats: s.aiChats, deleted: s.deleted, stamps: s.stamps, deviceId: s.deviceId, savedAt: s.savedAt,
   }
 }
 

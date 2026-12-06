@@ -87,6 +87,7 @@ export interface JournalEntry {
   energy?: number         // энергия 0-100
   moodLog?: MoodPoint[]   // отметки настроения в течение дня
   summary?: string        // итог дня
+  dayRating?: number      // оценка дня 1–10
   gratitude?: string      // за что благодарен / что порадовало
   wordOfDay: string
   eventOfDay: string
@@ -264,6 +265,7 @@ export interface Title {
   finishedAt?: string
   createdAt: number
   favorite?: boolean
+  tier?: string
 }
 
 export interface Theme {
@@ -272,10 +274,78 @@ export interface Theme {
   bg: string
   panel: string
   bgImage?: ID
+  bgVideo?: ID
   bgDim: number           // 0–100
   bgBlur: number          // px
   radius: number
 }
+
+/* ---------- Профиль ---------- */
+export interface SocialLink { id: ID; platform: string; url: string; handle?: string; followers?: number; note?: string }
+export interface Profile {
+  name?: string
+  birthDate?: string
+  sex?: 'm' | 'f'
+  heightCm?: number
+  city?: string
+  occupation?: string
+  bio?: string
+  goals?: string
+  chronotype?: 'lark' | 'owl' | 'mixed'
+  wakeTarget?: string
+  sleepTarget?: string
+  activityLevel?: 'low' | 'mid' | 'high'
+  fitnessGoal?: 'lose' | 'keep' | 'gain' | 'strength' | 'endurance'
+  diet?: string
+  restrictions?: string
+  avatar?: ID
+  socials: SocialLink[]
+  custom: { id: ID; label: string; value: string }[]
+}
+
+/* ---------- Референсы ---------- */
+export type RefKind = 'video' | 'article' | 'image' | 'tutorial' | 'audio' | 'other'
+export interface RefItem {
+  id: ID
+  title: string
+  url?: string
+  mediaId?: ID
+  kind: RefKind
+  tags: string[]
+  projectId?: ID
+  skillId?: ID
+  status: 'todo' | 'seen' | 'used'
+  note: string
+  takeaways: string
+  rating?: number
+  createdAt: number
+  pinned?: boolean
+}
+
+/* ---------- Навыки: обучение ---------- */
+export interface LearnItem { id: ID; skillId: ID; title: string; type: 'course' | 'book' | 'video' | 'practice' | 'project' | 'other'; url?: string; progress: number; done: boolean; note?: string; createdAt: number }
+export interface PracticeLog { id: ID; skillId: ID; at: number; minutes: number; note: string; quality?: number }
+
+/* ---------- Физическая активность ---------- */
+export type Place = 'gym' | 'home' | 'outside'
+export interface Exercise { id: ID; name: string; en?: string; muscles: string[]; equipment: string[]; places: Place[]; kind: 'strength' | 'bodyweight' | 'cardio' | 'stretch'; unit: 'reps' | 'time' | 'distance'; tips?: string; custom?: boolean }
+export interface WSet { reps?: number; weight?: number; sec?: number; km?: number; done?: boolean }
+export interface WorkoutEx { exId: ID; name: string; sets: WSet[]; note?: string }
+export interface Workout { id: ID; date: string; start?: number; minutes: number; place: Place; type: string; programId?: ID; dayId?: ID; exercises: WorkoutEx[]; note: string; feel?: number; createdAt: number }
+export interface ProgramDay { id: ID; title: string; exercises: { exId: ID; name: string; sets: number; reps: string; rest?: string; note?: string }[] }
+export interface Program { id: ID; name: string; goal: string; place: Place; daysPerWeek: number; days: ProgramDay[]; active: boolean; byAi?: boolean; note: string; createdAt: number }
+export interface BodyLog { id: ID; date: string; weight?: number; fat?: number; waist?: number; chest?: number; arm?: number; hips?: number; photoIds: ID[]; note: string }
+export interface PR { id: ID; exId: ID; name: string; date: string; value: number; unit: 'kg' | 'reps' | 'sec' | 'km' | '1rm'; prev?: number; story: string; workoutId?: ID }
+export interface FoodItem { id: ID; name: string; kcal: number; p: number; f: number; c: number; per: 'g' | 'ml' | 'pcs'; pcsGrams?: number; source: 'base' | 'custom' | 'off'; brand?: string }
+export interface Meal { id: ID; date: string; at: number; meal: 'breakfast' | 'lunch' | 'dinner' | 'snack'; foodId?: ID; name: string; amount: number; per: 'g' | 'ml' | 'pcs'; kcal: number; p: number; f: number; c: number }
+export interface WaterLog { id: ID; date: string; at: number; ml: number }
+export interface FitnessSettings { inventory: string[]; defaultPlace: Place; weeklyMinutes: number; workoutsPerWeek: number; kcalGoal?: number; proteinGoal?: number; fatGoal?: number; carbGoal?: number; waterGoal: number; trackMacros: boolean }
+
+/* ---------- ИИ ---------- */
+export type AiSection = 'general' | 'work' | 'fun' | 'mind' | 'refs' | 'skills' | 'body'
+export interface AiProvider { id: ID; name: string; kind: 'anthropic' | 'openai'; baseUrl: string; model: string }
+export interface AiMessage { role: 'user' | 'assistant'; content: string; at: number; applied?: boolean }
+export interface AiChat { id: ID; section: AiSection; title: string; messages: AiMessage[]; createdAt: number; updatedAt: number }
 
 export interface ActivityEvent { id: ID; at: number; text: string; projectId?: ID; icon?: string }
 
@@ -296,8 +366,13 @@ export interface Settings {
   dayStart?: string       // начало сетки расписания HH:MM
   dayEnd?: string
   theme?: Theme
-  mode?: 'work' | 'fun'
+  mode?: 'work' | 'fun' | 'mind' | 'refs' | 'skills' | 'body'
   autoUpdateCheck?: boolean
+  profile?: Profile
+  fitness?: FitnessSettings
+  ai?: { providers: AiProvider[]; defaultId?: ID; perSection?: Partial<Record<AiSection, ID>> }
+  tiers?: { id: string; label: string; color: string }[]
+  words?: Record<string, string> // слово месяца «2026-12» и года «2026»
 }
 
 export interface FocusState {
@@ -335,6 +410,18 @@ export interface AppData {
   specialDays: SpecialDay[]
   chats: SelfChat[]
   titles: Title[]
+  refs: RefItem[]
+  learning: LearnItem[]
+  practice: PracticeLog[]
+  exercises: Exercise[]   // свои упражнения (база встроена в программу)
+  workouts: Workout[]
+  programs: Program[]
+  body: BodyLog[]
+  prs: PR[]
+  foods: FoodItem[]       // свои и сохранённые из Open Food Facts продукты
+  meals: Meal[]
+  water: WaterLog[]
+  aiChats: AiChat[]
   deleted: Record<string, number>   // «надгробия» для синхронизации устройств
   stamps: Record<string, number>    // когда менялся каждый объект — для слияния устройств
   deviceId?: string

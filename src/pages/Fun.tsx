@@ -7,6 +7,7 @@ import { ImagePick } from '../components/ImagePick'
 import type { Title, TitleKind, TitleStatus, Vibe, TitleProgress } from '../types'
 import { uid, fmtDate, dayKey, ago, guessProject } from '../util'
 import { rgba } from '../theme'
+import { AiChat } from '../components/AiChat'
 
 export const KIND: Record<TitleKind, { label: string; plural: string; icon: string; fields: (keyof TitleProgress)[]; verb: string }> = {
   game: { label: 'Игра', plural: 'Игры', icon: 'Gamepad2', fields: ['mission', 'chapter', 'percent'], verb: 'Пройдено' },
@@ -65,6 +66,13 @@ export function VibePick({ value, onChange }: { value?: Vibe; onChange: (v?: Vib
   })}</div>
 }
 
+function TierBadge({ id }: { id: string }) {
+  const tiers = useStore(s => s.settings.tiers) || DEFAULT_TIERS
+  const tr = tiers.find(x => x.id === id)
+  if (!tr) return null
+  return <span style={{ position: 'absolute', bottom: 8, left: 6, background: tr.color, color: '#0A0A0A', font: '700 12px var(--head)', padding: '1px 7px', borderRadius: 5 }}>{tr.label}</span>
+}
+
 function Poster({ t }: { t: Title }) {
   const s = useStore()
   const p = pct(t)
@@ -73,6 +81,7 @@ function Poster({ t }: { t: Title }) {
       <div className="art">
         {t.cover ? <Thumb id={t.cover} /> : <div className="ph"><div><Icon name={KIND[t.kind].icon} size={26} style={{ opacity: .6, marginBottom: 8 }} /><div>{t.name}</div></div></div>}
         {t.rating ? <span className="badge-r">{t.rating}</span> : null}
+        {t.tier && <TierBadge id={t.tier} />}
         {t.vibe && <span style={{ position: 'absolute', top: 6, left: 6, fontSize: 15 }} title={VIBES[t.vibe].label}>{VIBES[t.vibe].emoji}</span>}
         <div className="quick">
           {t.status !== 'active' && <button title="Начать" onClick={e => { e.stopPropagation(); s.updateTitle(t.id, { status: 'active', startedAt: t.startedAt || dayKey() }) }}>▶</button>}
@@ -165,6 +174,7 @@ export function TitlePage() {
               <div><div className="eyebrow">Оценка</div><div style={{ marginTop: 6 }}><Stars v={t.rating} onChange={n => up({ rating: n || undefined })} /></div></div>
               <div><div className="eyebrow">{t.kind === 'game' ? 'Наиграно' : 'Потрачено'}</div><div style={{ font: '700 22px var(--head)', marginTop: 2 }}>{fmtMin(t.minutesSpent)}</div></div>
               <div><div className="eyebrow">{k.verb}</div><div className="row" style={{ gap: 6, marginTop: 2 }}><b style={{ font: '700 22px var(--head)' }}>{t.timesCompleted}×</b><button className="btn ghost icon sm" title="Ещё раз" onClick={() => up({ timesCompleted: t.timesCompleted + 1, finishedAt: dayKey(), status: 'completed' })}><RotateCcw size={13} /></button></div></div>
+              <div><div className="eyebrow">Тир</div><div className="row" style={{ gap: 3, marginTop: 4 }}>{(s.settings.tiers || DEFAULT_TIERS).map(tr => <button key={tr.id} className="btn sm" style={{ minWidth: 30, padding: '3px 8px', ...(t.tier === tr.id ? { background: tr.color, color: '#0A0A0A', borderColor: tr.color } : { color: tr.color }) }} onClick={() => up({ tier: t.tier === tr.id ? undefined : tr.id })}>{tr.label}</button>)}</div></div>
               <button className="btn ghost sm" onClick={() => up({ favorite: !t.favorite })}><Heart size={15} fill={t.favorite ? 'var(--pc)' : 'none'} color="var(--pc)" />{t.favorite ? 'Любимое' : 'В любимое'}</button>
             </div>
           </div>
@@ -248,6 +258,57 @@ export function TitlePage() {
   )
 }
 
+/* ---------------- Тир-лист ---------------- */
+export const DEFAULT_TIERS = [
+  { id: 'S', label: 'S', color: '#FF4D6D' }, { id: 'A', label: 'A', color: '#FF9F43' }, { id: 'B', label: 'B', color: '#FFD166' },
+  { id: 'C', label: 'C', color: '#5FD3A3' }, { id: 'D', label: 'D', color: '#4FA8FF' }, { id: 'F', label: 'F', color: '#8A8FA8' },
+]
+function TierList() {
+  const s = useStore()
+  const tiers = s.settings.tiers || DEFAULT_TIERS
+  const [kind, setKind] = useState<'all' | TitleKind>('all')
+  const [drag, setDrag] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const [edit, setEdit] = useState(false)
+  const list = s.titles.filter(t => kind === 'all' || t.kind === kind)
+  const drop = (tier?: string) => { if (drag) s.updateTitle(drag, { tier }); setDrag(null); setOver(null) }
+  const Mini = ({ t }: { t: Title }) => (
+    <div draggable onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setOver(null) }} onClick={() => s.go('title', { id: t.id })} title={t.name}
+      style={{ width: 74, flex: 'none', cursor: 'grab', opacity: drag === t.id ? .4 : 1 }}>
+      <div style={{ aspectRatio: '2/3', borderRadius: 7, overflow: 'hidden', background: t.color ? rgba(t.color, .25) : 'var(--panel2)', border: '1px solid var(--line)', display: 'grid', placeItems: 'center', textAlign: 'center', fontSize: 10.5, fontWeight: 700, padding: t.cover ? 0 : 4 }}>
+        {t.cover ? <Thumb id={t.cover} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : t.name}
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <div className="row wrap" style={{ gap: 6, marginBottom: 14 }}>
+        <span className={`pick${kind === 'all' ? ' on' : ''}`} onClick={() => setKind('all')}>Общий</span>
+        {(Object.keys(KIND) as TitleKind[]).map(k => <span key={k} className={`pick${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{KIND[k].plural}</span>)}
+        <span className="grow" /><button className="btn sm" onClick={() => setEdit(!edit)}>{edit ? 'Готово' : 'Настроить тиры'}</button>
+      </div>
+      <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+        {tiers.map((tr, i) => (
+          <div key={tr.id} className="row" style={{ alignItems: 'stretch', borderBottom: '1px solid var(--line)', background: over === tr.id ? rgba(tr.color, .08) : undefined }}
+            onDragOver={e => { e.preventDefault(); setOver(tr.id) }} onDragLeave={() => setOver(null)} onDrop={() => drop(tr.id)}>
+            <div style={{ width: 86, flex: 'none', background: tr.color, color: '#0A0A0A', display: 'grid', placeItems: 'center', font: '700 26px var(--head)', padding: 6 }}>
+              {edit ? <div className="col" style={{ gap: 4, alignItems: 'center' }}><input value={tr.label} onChange={e => s.setSettings({ tiers: tiers.map(x => x.id === tr.id ? { ...x, label: e.target.value } : x) })} style={{ width: 60, textAlign: 'center', font: '700 16px var(--head)', background: 'rgba(255,255,255,.5)', border: 0, borderRadius: 4 }} /><input type="color" value={tr.color} onChange={e => s.setSettings({ tiers: tiers.map(x => x.id === tr.id ? { ...x, color: e.target.value } : x) })} style={{ width: 40, height: 20, border: 0, background: 'none' }} />{tiers.length > 2 && <button style={{ fontSize: 10, border: 0, background: 'rgba(0,0,0,.2)', borderRadius: 4, cursor: 'pointer' }} onClick={() => s.setSettings({ tiers: tiers.filter((_, k) => k !== i) })}>удалить</button>}</div> : tr.label}
+            </div>
+            <div className="row wrap grow" style={{ gap: 8, padding: 10, minHeight: 112 }}>
+              {list.filter(t => t.tier === tr.id).map(t => <Mini key={t.id} t={t} />)}
+            </div>
+          </div>
+        ))}
+        {edit && <button className="btn ghost" style={{ width: '100%', borderRadius: 0 }} onClick={() => s.setSettings({ tiers: [...tiers, { id: uid(), label: '?', color: '#9B7BFF' }] })}><Plus size={13} />Добавить тир</button>}
+      </div>
+      <div className="panel" style={{ marginTop: 14 }} onDragOver={e => { e.preventDefault(); setOver('none') }} onDrop={() => drop(undefined)}>
+        <div className="eyebrow" style={{ marginBottom: 10 }}>Без тира — перетащи в строку выше</div>
+        <div className="row wrap" style={{ gap: 8, minHeight: 60 }}>{list.filter(t => !t.tier || !tiers.some(x => x.id === t.tier)).map(t => <Mini key={t.id} t={t} />)}</div>
+      </div>
+    </>
+  )
+}
+
 /* ---------------- Раздел «Досуг» ---------------- */
 export default function Fun() {
   const s = useStore()
@@ -263,14 +324,14 @@ export default function Fun() {
   [s.titles, kind, status, sort, q])
   const active = s.titles.filter(t => t.status === 'active')
   const planned = s.titles.filter(t => t.status === 'planned')
-  const titles: Record<string, string> = { now: 'Сейчас', library: 'Библиотека', planned: 'Хочу посмотреть и пройти', thoughts: 'Отзывы и идеи', stats: 'Статистика досуга' }
+  const titles: Record<string, string> = { now: 'Сейчас', library: 'Библиотека', planned: 'Хочу посмотреть и пройти', tier: 'Тир-лист', thoughts: 'Отзывы и идеи', stats: 'Статистика досуга', ai: 'Поговорить о досуге' }
 
   return (
     <>
       <div className="page-head">
         <div><div className="eyebrow">Досуг · игры, аниме, кино, книги</div><div className="h1" style={{ marginTop: 6 }}>{titles[tab]}</div></div>
         <div className="row wrap">
-          <Seg value={tab} onChange={v => s.go('fun', { tab: v })} options={[['now', 'Сейчас'], ['library', 'Библиотека'], ['planned', 'Хочу'], ['thoughts', 'Отзывы'], ['stats', 'Стата']]} />
+          <Seg value={tab} onChange={v => s.go('fun', { tab: v })} options={[['now', 'Сейчас'], ['library', 'Библиотека'], ['planned', 'Хочу'], ['tier', 'Тир-лист'], ['thoughts', 'Отзывы'], ['stats', 'Стата'], ['ai', 'ИИ']]} />
           <button className="btn gold" onClick={() => setAdd({ status: tab === 'planned' ? 'planned' : tab === 'now' ? 'active' : 'planned' })}><Plus size={15} />Добавить</button>
         </div>
       </div>
@@ -297,6 +358,8 @@ export default function Fun() {
 
       {tab === 'planned' && (planned.length ? <div className="posters">{planned.map(t => <Poster key={t.id} t={t} />)}</div> : <Empty icon="Clock" title="Список «хочу» пуст" text="Сюда — всё, что посоветовали или что давно хотелось." />)}
 
+      {tab === 'tier' && <TierList />}
+      {tab === 'ai' && <AiChat section="fun" />}
       {tab === 'thoughts' && <Thoughts />}
       {tab === 'stats' && <FunStats />}
 

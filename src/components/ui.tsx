@@ -1,4 +1,8 @@
 import { useEffect, useState, type ReactNode, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
+
+/** Модалки рендерятся поверх всего приложения, а не внутри страницы */
+export const Portal = ({ children }: { children: ReactNode }) => createPortal(children, document.body)
 import { X, Flame, Check, Skull, Link2, Image as ImageIcon, CalendarDays, ListChecks, Play } from 'lucide-react'
 import { blobUrl } from '../media'
 import { useStore } from '../store'
@@ -41,13 +45,13 @@ export function Modal({ title, onClose, children, foot, wide }: { title: ReactNo
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+    <Portal><div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className={`modal${wide ? ' wide' : ''}`}>
         <div className="modal-head"><div className="h2">{title}</div><button className="btn ghost icon" onClick={onClose}><X size={18} /></button></div>
         <div className="modal-body">{children}</div>
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
-    </div>
+    </div></Portal>
   )
 }
 

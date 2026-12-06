@@ -5,7 +5,7 @@ import { uid } from './util'
 export function makeEmpty(): AppData {
   return {
     version: 2, projects: [], tasks: [], entities: [], journal: [], media: [], sessions: [], skills: [], results: [],
-    plans: [], notes: [], activity: [], achievements: {}, events: [], memories: [], specialDays: [], chats: [], titles: [],
+    plans: [], notes: [], activity: [], achievements: {}, events: [], memories: [], specialDays: [], chats: [], titles: [], refs: [], learning: [], practice: [], exercises: [], workouts: [], programs: [], body: [], prs: [], foods: [], meals: [], water: [], aiChats: [],
     deleted: {}, stamps: {}, deviceId: uid(),
     settings: {
       userName: 'Разработчик', afkMinutes: 25, dailyGoalMinutes: 180, autoSlideshow: true, sound: true, reduceMotion: false,

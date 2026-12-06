@@ -3,6 +3,9 @@ import type { AppData, Entity, Project, TaskCategory, Priority, TaskStatus, Plan
 import { TASK_CATEGORIES } from './types'
 import { guessProject, guessEntity, guessCategory, guessPriority, guessDue, cleanTitle, dayKey, uid, fmtHours } from './util'
 import { upcoming } from './schedule'
+import { BASE_EXERCISES } from './fitness-data'
+import type { FitnessSettings } from './types'
+export const defaultFitness = (): FitnessSettings => ({ inventory: ['none', 'mat'], defaultPlace: 'home', weeklyMinutes: 180, workoutsPerWeek: 3, waterGoal: 2000, trackMacros: true })
 import type { EventCategory } from './types'
 import { remainingReport, weeklyReport, projectMs, projectProgress, hotTasks, entityProgress } from './derived'
 
@@ -159,6 +162,12 @@ export type Op =
   | { op: 'addMemory'; title: string; date?: string; summary?: string; thoughts?: string; rating?: number }
   | { op: 'addTitle'; name: string; kind: 'game' | 'anime' | 'series' | 'film' | 'manga' | 'book' | 'other'; status?: 'planned' | 'active' | 'paused' | 'completed' | 'dropped'; rating?: number; review?: string; year?: string }
   | { op: 'updateTitle'; match: string; status?: 'planned' | 'active' | 'paused' | 'completed' | 'dropped'; rating?: number; review?: string; progress?: Record<string, string>; addMinutes?: number; vibe?: 'cinema' | 'peak' | 'great' | 'good' | 'patience' | 'trash'; idea?: string }
+  | { op: 'addProgram'; name: string; goal?: string; place?: 'gym' | 'home' | 'outside'; daysPerWeek?: number; days: { title: string; exercises: { exId?: string; name: string; sets: number; reps: string; rest?: string; note?: string }[] }[]; note?: string }
+  | { op: 'logMeal'; name: string; amount?: number; per?: 'g' | 'ml' | 'pcs'; kcal: number; p?: number; f?: number; c?: number; meal?: 'breakfast' | 'lunch' | 'dinner' | 'snack'; date?: string }
+  | { op: 'logWorkout'; type?: string; place?: 'gym' | 'home' | 'outside'; minutes?: number; date?: string; exercises: { name: string; exId?: string; sets: { reps?: number; weight?: number; sec?: number; km?: number }[] }[]; note?: string }
+  | { op: 'addRef'; title: string; url?: string; kind?: 'video' | 'article' | 'image' | 'tutorial' | 'audio' | 'other'; tags?: string[]; takeaways?: string; note?: string }
+  | { op: 'addLearning'; skill: string; title: string; type?: 'course' | 'book' | 'video' | 'practice' | 'project' | 'other'; url?: string }
+  | { op: 'setFitnessGoals'; kcalGoal?: number; proteinGoal?: number; fatGoal?: number; carbGoal?: number; waterGoal?: number; workoutsPerWeek?: number; weeklyMinutes?: number }
   | { op: 'addProject'; name: string; short?: string; kind?: Project['kind']; color?: string; description?: string; keywords?: string[] }
 
 const findProject = (d: AppData, q?: string) => {
@@ -260,6 +269,26 @@ export function applyOps(ops: Op[]): { ok: number; log: string[] } {
           })
           log.push(`~ ${t.name}`); break
         }
+        case 'addProgram': {
+          const ex = [...BASE_EXERCISES, ...d.exercises]
+          const pid = uid()
+          st.put('programs', { id: pid, name: o.name, goal: o.goal || '', place: o.place || 'gym', daysPerWeek: o.daysPerWeek || o.days.length, note: o.note || '', active: false, byAi: true, createdAt: Date.now(),
+            days: o.days.map(dd => ({ id: uid(), title: dd.title, exercises: dd.exercises.map(e => { const m = ex.find(x => x.id === e.exId) || ex.find(x => x.name.toLowerCase() === e.name.toLowerCase()); return { exId: m?.id || e.exId || 'custom', name: m?.name || e.name, sets: e.sets, reps: e.reps, rest: e.rest, note: e.note } }) })) })
+          log.push(`🏋 программа «${o.name}»`); break
+        }
+        case 'logMeal': st.put('meals', { id: uid(), date: o.date || dayKey(), at: Date.now(), meal: o.meal || 'snack', name: o.name, amount: o.amount || 1, per: o.per || 'g', kcal: o.kcal, p: o.p || 0, f: o.f || 0, c: o.c || 0 }); log.push(`🍽 ${o.name}`); break
+        case 'logWorkout': {
+          const ex = [...BASE_EXERCISES, ...d.exercises]
+          st.put('workouts', { id: uid(), date: o.date || dayKey(), minutes: o.minutes || 45, place: o.place || 'gym', type: o.type || 'Силовая', note: o.note || '', createdAt: Date.now(),
+            exercises: o.exercises.map(e => { const m = ex.find(x => x.id === e.exId) || ex.find(x => x.name.toLowerCase() === e.name.toLowerCase()); return { exId: m?.id || 'custom', name: m?.name || e.name, sets: e.sets.map(z => ({ ...z, done: true })) } }) })
+          log.push(`💪 тренировка`); break
+        }
+        case 'addRef': st.put('refs', { id: uid(), title: o.title, url: o.url, kind: o.kind || 'video', tags: o.tags || [], status: 'todo', note: o.note || '', takeaways: o.takeaways || '', createdAt: Date.now() }); log.push(`📌 ${o.title}`); break
+        case 'addLearning': {
+          const sk = d.skills.find(x => x.name.toLowerCase().includes(o.skill.toLowerCase())); if (!sk) throw new Error('нет навыка ' + o.skill)
+          st.put('learning', { id: uid(), skillId: sk.id, title: o.title, type: o.type || 'course', url: o.url, progress: 0, done: false, createdAt: Date.now() }); log.push(`📚 ${o.title}`); break
+        }
+        case 'setFitnessGoals': { const { op: _, ...g } = o; st.setSettings({ fitness: { ...defaultFitness(), ...d.settings.fitness, ...g } }); log.push('🎯 цели обновлены'); break }
         case 'addProject': st.addProject({ name: o.name, short: o.short, kind: o.kind, color: o.color, description: o.description, keywords: o.keywords || [] }); log.push(`+ проект ${o.name}`); break
         default: throw new Error('неизвестная операция')
       }

@@ -72,7 +72,9 @@ export function skillXp(d: AppData, s: Skill) {
   const cats = s.categories || []
   const tasks = d.tasks.filter(t => t.status === 'done' && cats.includes(t.category) && t.history.length > 1).length
   const results = d.results.filter(r => r.skillId === s.id).length
-  return Math.round(s.xp + hours * 60 + tasks * 25 + results * 40)
+  const prac = (d.practice || []).filter(p => p.skillId === s.id).reduce((a, p) => a + p.minutes, 0) / 60
+  const learned = (d.learning || []).filter(l => l.skillId === s.id && l.done).length
+  return Math.round(s.xp + (hours + prac) * 60 + tasks * 25 + results * 40 + learned * 80)
 }
 
 export function devLevel(d: AppData) {
