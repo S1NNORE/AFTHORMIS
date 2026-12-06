@@ -1,0 +1,42 @@
+# APK для Android. Вызывается после сборки Windows в release.yml, а также вручную (Actions → Android → Run).
+# Кладёт APK в последний релиз.
+name: Android
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: 'aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android' }
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: 'src-tauri -> target' }
+      - run: npm ci
+      # Android SDK и NDK уже установлены на раннере GitHub
+      - name: Android init
+        run: npx tauri android init --ci
+        env: { NDK_HOME: '${{ env.ANDROID_NDK_LATEST_HOME }}' }
+      - name: Build APK
+        run: npx tauri android build --apk --debug --ci
+        env: { NDK_HOME: '${{ env.ANDROID_NDK_LATEST_HOME }}' }
+      - name: Attach APK to latest release
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          APK=$(find src-tauri/gen/android -name '*.apk' | head -1)
+          echo "APK: $APK"
+          cp "$APK" "AFTHORMIS-$TAG-android.apk"
+          gh release upload "$TAG" "AFTHORMIS-$TAG-android.apk" --clobber
