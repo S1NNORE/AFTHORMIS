@@ -2,6 +2,16 @@
 export interface Release { version: string; date: string; notes: string[] }
 export const CHANGELOG: Release[] = [
   {
+    version: '1.1.0',
+    date: '2026-12-06',
+    notes: [
+      "Облачная автосинхронизация: вошёл на всех устройствах — изменения прилетают за секунды",
+      "Данные шифруются ключом аккаунта на устройстве, сервер видит только шифр",
+      "Фото и видео тоже синхронизируются",
+      "Веб-версия для iPhone и Android: s1nnore.github.io/AFTHORMIS",
+    ],
+  },
+  {
     version: '1.0.0',
     date: '2026-12-06',
     notes: [
