@@ -40,6 +40,7 @@ import Schedule from './pages/Schedule'
 import { LockScreen, Onboarding } from './components/Gate'
 import { occurrencesOn, occStart } from './schedule'
 import { startAutoSync } from './sync'
+import { start as startCloud } from './cloud'
 
 const PAGES: Record<string, () => JSX.Element> = {
   dashboard: Dashboard, projects: Projects, project: ProjectPage, entity: EntityPage, board: Board, task: TaskPage,
@@ -352,7 +353,7 @@ export default function App() {
   useDeadlineAlerts()
   useReminders()
   useAutoLock()
-  useEffect(() => { initTauri().then(() => startAutoSync()) }, [])
+  useEffect(() => { initTauri().then(() => startAutoSync()); startCloud().catch(() => {}) }, [])
   useEffect(() => {
     if (useStore.getState().settings.autoUpdateCheck === false) return
     const t = setTimeout(() => runCheck(), 6000)
