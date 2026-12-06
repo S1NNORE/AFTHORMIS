@@ -29,7 +29,7 @@ export function UpdateModal({ info, onClose }: { info: UpdateInfo; onClose: () =
     <Modal title={`Версия ${info.version}`} onClose={() => !p && onClose()} foot={!p ? <>
       <button className="btn ghost" onClick={onClose}>Позже</button>
       {isTauri() ? <button className="btn gold" onClick={async () => { setErr(''); try { await installUpdate(setP) } catch (e: any) { setErr(e.message || String(e)); setP(null) } }}><Download size={15} />Обновить сейчас</button>
-        : <span className="mute" style={{ fontSize: 12.5 }}>Скачай новую версию со страницы релизов</span>}
+        : <button className="btn gold" onClick={async () => { try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update() } catch {} location.reload() }}><Download size={15} />Обновить сейчас</button>}
     </> : undefined}>
       <div className="row" style={{ gap: 10, marginBottom: 12 }}><span className="tag">сейчас {APP_VERSION}</span>→<span className="tag gold" style={{ color: 'var(--gold)' }}>{info.version}</span>{info.date && <span className="mute2" style={{ fontSize: 12 }}>{new Date(info.date).toLocaleDateString('ru-RU')}</span>}</div>
       <div className="eyebrow" style={{ marginBottom: 8 }}>Что нового</div>
@@ -94,7 +94,11 @@ export function UpdatesPanel() {
       {u ? <div className="row between"><span>Доступна <b className="gold">{u.version}</b></span><button className="btn gold sm" onClick={() => setOpen(true)}><Download size={13} />Обновить</button></div>
         : <div className="row"><button className="btn" disabled={busy} onClick={async () => { setBusy(true); setMsg(''); try { const r = await runCheck(false); setMsg(r ? '' : 'У тебя последняя версия ✓') } catch (e: any) { setMsg('Не удалось проверить: ' + (e.message || e)) } setBusy(false) }}><RefreshCw size={14} className={busy ? 'spin' : ''} />{busy ? 'Проверяю…' : 'Проверить обновления'}</button><span className="mute" style={{ fontSize: 13 }}>{msg}</span></div>}
       <label className="row between" style={{ cursor: 'pointer' }}><span>Проверять при запуске и раз в 6 часов</span><input type="checkbox" checked={auto} onChange={e => s.setSettings({ autoUpdateCheck: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--gold)' }} /></label>
-      {!isTauri() && <div className="mute2" style={{ fontSize: 12 }}>Установка в один клик работает в программе для Windows. В браузере — только уведомление о новой версии.</div>}
+      {!isTauri() && <div className="mute2" style={{ fontSize: 12 }}>Веб-версия обновляется сама при следующем открытии. Кнопка «Обновить» перезагружает её сразу.</div>}
+      <div className="sep" style={{ margin: '4px 0' }} />
+      <div className="eyebrow">На телефон и любой компьютер</div>
+      <a className="mono gold" style={{ fontSize: 13 }} href="https://s1nnore.github.io/AFTHORMIS/" target="_blank" rel="noreferrer">s1nnore.github.io/AFTHORMIS</a>
+      <div className="mute2" style={{ fontSize: 12 }}>iPhone: открой в Safari → «Поделиться» → «На экран Домой». Android: Chrome → ⋮ → «Установить приложение». Данные хранятся на каждом устройстве отдельно — переносятся через «Аккаунт и устройства».</div>
       <details>
         <summary className="mute" style={{ cursor: 'pointer', fontSize: 13 }}>История версий</summary>
         <div className="col" style={{ gap: 12, marginTop: 10 }}>{CHANGELOG.map(r => <div key={r.version}><b className="mono">{r.version}</b> <span className="mute2" style={{ fontSize: 12 }}>{r.date}</span>{r.notes.map((n, i) => <div key={i} className="mute" style={{ fontSize: 12.5 }}>• {n}</div>)}</div>)}</div>
