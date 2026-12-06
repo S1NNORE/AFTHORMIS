@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-single
+src-tauri/target
+src-tauri/gen
+*.afth
+*.afsync
+AFTHORMIS-старт.json
+*.key
+*.key.pub
+password.txt
+src/seed-sinnore.ts
+scripts/make-start-file.ts
