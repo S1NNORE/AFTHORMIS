@@ -3,7 +3,8 @@
 //   npm run release -- patch "Новый режим X" "Исправил Y"
 //   npm run release -- minor "..."          (1.2.3 → 1.3.0)
 //   npm run release -- 2.0.0 "..."          (точная версия)
-// Поднимает версию везде, дописывает «Что нового», коммитит, ставит тег и пушит.
+// Поднимает версию везде, дописывает «Что нового», коммитит и пушит в main.
+// Тег vX.Y.Z GitHub поставит сам при сборке.
 // GitHub Actions соберёт установщики, а приложения покажут кнопку «Обновить».
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execSync } from 'node:child_process'
@@ -37,6 +38,5 @@ writeFileSync('CHANGELOG.md', md.replace(/^# История версий\n/, `# 
 
 sh('git add -A')
 sh(`git commit -m "Release v${next}"`)
-sh(`git tag v${next}`)
-try { sh('git push --follow-tags') ; console.log(`\n✓ v${next} отправлена. Сборка: https://github.com/S1NNORE/AFTHORMIS/actions`) }
-catch { console.log(`\nВерсия v${next} готова локально. Отправь: git push --follow-tags`) }
+try { sh('git push origin main'); console.log(`\n✓ v${next} отправлена. Сборка: https://github.com/S1NNORE/AFTHORMIS/actions`) }
+catch { console.log(`\nВерсия v${next} готова локально. Отправь: git push origin main`) }

@@ -1,10 +1,12 @@
 # Выпуск новой версии: npm run release -- patch "что изменилось"
-# Скрипт ставит тег vX.Y.Z → здесь собирается установщик Windows (подписанный для автообновления)
-# и APK для Android → всё публикуется в GitHub Releases → приложения сами видят обновление.
+# Скрипт поднимает версию в package.json и пушит в main → здесь собирается установщик Windows
+# (подписанный для автообновления) и APK для Android → релиз vX.Y.Z в GitHub Releases
+# (тег ставится автоматически) → приложения сами видят обновление.
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
   workflow_dispatch: {}
 
 permissions:
@@ -25,7 +27,8 @@ jobs:
         id: notes
         shell: bash
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
           awk -v v="## $V" '$0 ~ "^## " {p = ($0 == v || index($0, v" ") == 1)} p && !/^## / {print}' CHANGELOG.md > notes.md
           { echo 'body<<EOF'; cat notes.md; echo 'EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
@@ -34,8 +37,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'AFTHORMIS ${{ github.ref_name }}'
+          tagName: v__VERSION__
+          releaseName: 'AFTHORMIS v__VERSION__'
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
@@ -44,7 +47,6 @@ jobs:
   android:
     needs: windows
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,6 +65,7 @@ jobs:
       - name: Attach APK to release
         env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
         run: |
+          TAG="v$(node -p "require('./package.json').version")"
           APK=$(find src-tauri/gen/android -name '*.apk' | head -1)
-          cp "$APK" "AFTHORMIS-${GITHUB_REF_NAME}.apk"
-          gh release upload "$GITHUB_REF_NAME" "AFTHORMIS-${GITHUB_REF_NAME}.apk" --clobber
+          cp "$APK" "AFTHORMIS-$TAG.apk"
+          gh release upload "$TAG" "AFTHORMIS-$TAG.apk" --clobber
