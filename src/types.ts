@@ -342,10 +342,32 @@ export interface WaterLog { id: ID; date: string; at: number; ml: number }
 export interface FitnessSettings { inventory: string[]; defaultPlace: Place; weeklyMinutes: number; workoutsPerWeek: number; kcalGoal?: number; proteinGoal?: number; fatGoal?: number; carbGoal?: number; waterGoal: number; trackMacros: boolean }
 
 /* ---------- ИИ ---------- */
-export type AiSection = 'general' | 'work' | 'fun' | 'mind' | 'refs' | 'skills' | 'body'
-export interface AiProvider { id: ID; name: string; kind: 'anthropic' | 'openai'; baseUrl: string; model: string }
+export type AiSection = 'general' | 'work' | 'fun' | 'mind' | 'refs' | 'skills' | 'body' | 'review'
+export interface AiProvider { id: ID; name: string; kind: 'anthropic' | 'openai' | 'cloud'; baseUrl: string; model: string; upstream?: 'anthropic' | 'openai' }
 export interface AiMessage { role: 'user' | 'assistant'; content: string; at: number; applied?: boolean }
 export interface AiChat { id: ID; section: AiSection; title: string; messages: AiMessage[]; createdAt: number; updatedAt: number }
+
+/* ---------- Доработки: баги и улучшения ---------- */
+export interface Issue {
+  id: ID
+  title: string
+  kind: 'bug' | 'improvement' | 'idea'
+  area: string            // 'app' (сама программа) | id проекта | название раздела
+  severity: 'low' | 'mid' | 'high' | 'blocker'
+  status: 'open' | 'progress' | 'done' | 'wontfix'
+  steps: string           // как воспроизвести / что улучшить
+  expected?: string
+  mediaIds: ID[]
+  createdAt: number
+  doneAt?: number
+  taskId?: ID
+}
+
+/* ---------- Режимы работы ---------- */
+export interface WorkMode { id: ID; name: string; icon: string; color: string; projectIds: ID[]; categories: TaskCategory[]; quiet: boolean; tip: string }
+
+/* ---------- Конфликты синхронизации ---------- */
+export interface SyncConflict { id: ID; collection: string; itemId: ID; title: string; kept: 'local' | 'remote'; other: any; at: number }
 
 export interface ActivityEvent { id: ID; at: number; text: string; projectId?: ID; icon?: string }
 
@@ -373,6 +395,8 @@ export interface Settings {
   ai?: { providers: AiProvider[]; defaultId?: ID; perSection?: Partial<Record<AiSection, ID>> }
   tiers?: { id: string; label: string; color: string }[]
   words?: Record<string, string> // слово месяца «2026-12» и года «2026»
+  modes?: WorkMode[]
+  activeMode?: ID
 }
 
 export interface FocusState {
@@ -422,6 +446,8 @@ export interface AppData {
   meals: Meal[]
   water: WaterLog[]
   aiChats: AiChat[]
+  issues: Issue[]
+  conflicts: SyncConflict[]
   deleted: Record<string, number>   // «надгробия» для синхронизации устройств
   stamps: Record<string, number>    // когда менялся каждый объект — для слияния устройств
   deviceId?: string

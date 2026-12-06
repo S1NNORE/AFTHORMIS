@@ -165,6 +165,7 @@ export type Op =
   | { op: 'addProgram'; name: string; goal?: string; place?: 'gym' | 'home' | 'outside'; daysPerWeek?: number; days: { title: string; exercises: { exId?: string; name: string; sets: number; reps: string; rest?: string; note?: string }[] }[]; note?: string }
   | { op: 'logMeal'; name: string; amount?: number; per?: 'g' | 'ml' | 'pcs'; kcal: number; p?: number; f?: number; c?: number; meal?: 'breakfast' | 'lunch' | 'dinner' | 'snack'; date?: string }
   | { op: 'logWorkout'; type?: string; place?: 'gym' | 'home' | 'outside'; minutes?: number; date?: string; exercises: { name: string; exId?: string; sets: { reps?: number; weight?: number; sec?: number; km?: number }[] }[]; note?: string }
+  | { op: 'addIssue'; title: string; kind?: 'bug' | 'improvement' | 'idea'; severity?: 'low' | 'mid' | 'high' | 'blocker'; project?: string; steps?: string }
   | { op: 'addRef'; title: string; url?: string; kind?: 'video' | 'article' | 'image' | 'tutorial' | 'audio' | 'other'; tags?: string[]; takeaways?: string; note?: string }
   | { op: 'addLearning'; skill: string; title: string; type?: 'course' | 'book' | 'video' | 'practice' | 'project' | 'other'; url?: string }
   | { op: 'setFitnessGoals'; kcalGoal?: number; proteinGoal?: number; fatGoal?: number; carbGoal?: number; waterGoal?: number; workoutsPerWeek?: number; weeklyMinutes?: number }
@@ -282,6 +283,10 @@ export function applyOps(ops: Op[]): { ok: number; log: string[] } {
           st.put('workouts', { id: uid(), date: o.date || dayKey(), minutes: o.minutes || 45, place: o.place || 'gym', type: o.type || 'Силовая', note: o.note || '', createdAt: Date.now(),
             exercises: o.exercises.map(e => { const m = ex.find(x => x.id === e.exId) || ex.find(x => x.name.toLowerCase() === e.name.toLowerCase()); return { exId: m?.id || 'custom', name: m?.name || e.name, sets: e.sets.map(z => ({ ...z, done: true })) } }) })
           log.push(`💪 тренировка`); break
+        }
+        case 'addIssue': {
+          const pr = o.project ? d.projects.find(p => (p.name + ' ' + p.short).toLowerCase().includes(o.project!.toLowerCase())) : undefined
+          st.put('issues', { id: uid(), title: o.title, kind: o.kind || 'bug', severity: o.severity || 'mid', status: 'open', area: pr?.id || 'app', steps: o.steps || '', mediaIds: [], createdAt: Date.now() }); log.push(`🐞 ${o.title}`); break
         }
         case 'addRef': st.put('refs', { id: uid(), title: o.title, url: o.url, kind: o.kind || 'video', tags: o.tags || [], status: 'todo', note: o.note || '', takeaways: o.takeaways || '', createdAt: Date.now() }); log.push(`📌 ${o.title}`); break
         case 'addLearning': {

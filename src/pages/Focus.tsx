@@ -16,6 +16,8 @@ export default function Focus() {
   const [manual, setManual] = useState(false)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t) }, [])
+  // круг подстраивается под ширину экрана — на телефоне не вылезает за край
+  const orb = Math.max(220, Math.min(320, (typeof window !== 'undefined' ? window.innerWidth : 1400) < 820 ? window.innerWidth - 92 : 320))
 
   const p = s.projects.find(x => x.id === (f.running ? f.projectId : pid))
   const tasks = s.tasks.filter(t => t.projectId === pid && t.status !== 'done')
@@ -35,16 +37,16 @@ export default function Focus() {
 
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)' }}>
         <div className="panel gothic" style={{ padding: '34px 24px', textAlign: 'center', borderColor: p ? p.color + '44' : undefined }}>
-          <div className={`focus-orb${f.paused || !f.running ? ' paused' : ''}`}>
-            <Ring v={f.running ? ((f.activeMs + f.idleMs) / goal) * 100 : 0} size={300} stroke={6} color={p?.color}>
+          <div className={`focus-orb${f.paused || !f.running ? ' paused' : ''}`} style={{ ['--orb' as any]: orb + 'px' }}>
+            <Ring v={f.running ? ((f.activeMs + f.idleMs) / goal) * 100 : 0} size={orb} stroke={6} color={p?.color}>
               <div className="eyebrow" style={{ color: f.paused ? 'var(--warn)' : f.running ? 'var(--ok)' : 'var(--mute2)' }}>{f.paused ? 'Пауза' : f.running ? 'Текущая сессия' : 'Готов к работе'}</div>
-              <div className="focus-clock" style={{ margin: '10px 0 6px' }}>{fmtClock(f.activeMs + f.idleMs)}</div>
-              {p && <div className="row" style={{ justifyContent: 'center', gap: 6, color: p.color, fontWeight: 700 }}><Icon name={p.icon} size={15} />{p.name}</div>}
+              <div className="focus-clock" style={{ margin: '10px 0 6px', fontSize: Math.round(orb * 0.15) }}>{fmtClock(f.activeMs + f.idleMs)}</div>
+              {p && <div className="row" style={{ justifyContent: 'center', gap: 6, color: p.color, fontWeight: 700, maxWidth: orb * 0.7, margin: '0 auto' }}><Icon name={p.icon} size={15} style={{ flex: 'none' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</span></div>}
             </Ring>
           </div>
 
           {f.running && (
-            <div className="grid g3" style={{ maxWidth: 520, margin: '26px auto 0', gap: 10 }}>
+            <div className="grid g3 keep3" style={{ maxWidth: 520, margin: '26px auto 0', gap: 10 }}>
               {[['Активно', f.activeMs, Activity, 'var(--ok)'], ['Перерыв', f.breakMs, Coffee, 'var(--warn)'], ['Простой', f.idleMs, Moon, 'var(--mute)']].map(([l, v, I, c]: any) => (
                 <div key={l} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(0,0,0,.2)', border: '1px solid var(--line)' }}>
                   <div className="row" style={{ gap: 6, justifyContent: 'center', color: c }}><I size={13} /><span className="eyebrow" style={{ fontSize: 9.5 }}>{l}</span></div>

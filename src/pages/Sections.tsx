@@ -12,6 +12,7 @@ export default function SectionsPage() {
     mind: s.journal.some(j => j.date === k) ? 'Запись за сегодня есть ✓' : 'Сегодня ещё не писал',
     refs: `${s.refs.filter(r => r.status === 'todo').length} посмотреть`,
     skills: `${s.skills.length} навыков · ${s.learning.filter(l => !l.done).length} в обучении`,
+    fixes: `${s.issues.filter(i => i.status === 'open' || i.status === 'progress').length} открыто · ${s.issues.filter(i => i.kind === 'bug' && i.status === 'open').length} багов`,
     body: `${s.workouts.filter(w => w.date === k).length ? 'Тренировка сегодня ✓' : 'Сегодня без тренировки'} · ${Math.round(s.meals.filter(m => m.date === k).reduce((a, m) => a + m.kcal, 0))} ккал`,
   }
   return (

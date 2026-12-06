@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { activeMode, fitsMode } from '../modes'
 import { Plus, Search, Flame } from 'lucide-react'
 import { useStore, pickData } from '../store'
 import { TaskRow, Seg, Empty } from '../components/ui'
@@ -20,7 +21,9 @@ export default function Board() {
   const [adding, setAdding] = useState<TaskStatus | null>(null)
   const [newT, setNewT] = useState('')
 
-  const list = s.tasks.filter(t => (pid === 'all' || t.projectId === pid) && (cat === 'all' || t.category === cat) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
+  const mode = activeMode(s.settings)
+  const [useMode, setUseMode] = useState(true)
+  const list = s.tasks.filter(t => (!useMode || pid !== 'all' || cat !== 'all' || fitsMode(mode, t)) && (pid === 'all' || t.projectId === pid) && (cat === 'all' || t.category === cat) && (!q || t.title.toLowerCase().includes(q.toLowerCase())))
   const sortT = (a: any, b: any) => heatRank[taskHeat(b)] - heatRank[taskHeat(a)] || ({ critical: 0, high: 1, mid: 2, low: 3 } as any)[a.priority] - ({ critical: 0, high: 1, mid: 2, low: 3 } as any)[b.priority]
 
   const add = (status: TaskStatus) => {
@@ -40,6 +43,7 @@ export default function Board() {
         <div className="search" style={{ maxWidth: 280, cursor: 'auto' }}><Search size={14} /><input style={{ background: 'none', border: 0, outline: 'none', width: '100%' }} placeholder="Фильтр…" value={q} onChange={e => setQ(e.target.value)} /></div>
         <select className="select" style={{ width: 'auto' }} value={pid} onChange={e => setPid(e.target.value)}><option value="all">Все проекты</option>{s.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <select className="select" style={{ width: 'auto' }} value={cat} onChange={e => setCat(e.target.value as any)}><option value="all">Все разделы</option>{TASK_CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>
+        {mode && <span className={`pick${useMode ? ' on' : ''}`} style={useMode ? { borderColor: mode.color + '99', color: mode.color } : undefined} title="Показывать только то, что относится к режиму" onClick={() => setUseMode(!useMode)}>Режим «{mode.name}»</span>}
         <span className="mute2" style={{ fontSize: 12 }}>{list.filter(t => t.status !== 'done').length} открыто</span>
       </div>
 

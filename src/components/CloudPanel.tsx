@@ -23,6 +23,7 @@ export function CloudPanel() {
         <div className="h2 row" style={{ fontSize: 13, gap: 7 }}><Cloud size={15} />Облачная синхронизация</div>
         {st.status === 'idle' && <span className="tag" style={{ color: 'var(--ok)' }}><CheckCircle2 size={11} />синхронизировано{st.last ? ` ${ago(st.last)}` : ''}</span>}
         {st.status === 'syncing' && <span className="tag gold" style={{ color: 'var(--gold)' }}><RefreshCw size={11} className="spin" />синхронизирую…</span>}
+        {st.status === 'offline' && <span className="tag" style={{ color: 'var(--warn)' }}><AlertTriangle size={11} />нет интернета — изменения сохранены, отправлю при подключении</span>}
         {st.status === 'error' && <span className="tag" style={{ color: 'var(--bad)' }}><AlertTriangle size={11} />ошибка</span>}
       </div>
       <div className="mute" style={{ fontSize: 13 }}>Все устройства, где ты вошёл в один аккаунт, обмениваются изменениями сами — за секунды. На сервер уходит только шифр: данные шифруются ключом аккаунта (блок выше) прямо на устройстве.</div>

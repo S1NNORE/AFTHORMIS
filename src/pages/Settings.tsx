@@ -10,6 +10,7 @@ import type { Theme } from '../types'
 import { Palette } from 'lucide-react'
 import { UpdatesPanel } from '../components/Updates'
 import { CloudPanel } from '../components/CloudPanel'
+import { SafetyPanel } from '../components/SafetyPanel'
 import { uploadFiles } from './Gallery'
 import { useStore } from '../store'
 import { exportBackup, exportMarkdownZip, importBackup, isTauri, pickFolder, changeDataFolder } from '../bridge'
@@ -165,6 +166,7 @@ export default function SettingsPage() {
         <Privacy />
         <Devices />
         <CloudPanel />
+        <SafetyPanel />
 
         <div className="panel">
           <div className="h2" style={{ fontSize: 13, marginBottom: 12 }}>Горячие клавиши</div>

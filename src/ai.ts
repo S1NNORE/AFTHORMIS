@@ -5,6 +5,7 @@ import { buildContext, CLAUDE_MD } from './assistant'
 import { dayKey, fmtHours } from './util'
 import { projectMs } from './derived'
 import { BASE_EXERCISES, EQUIPMENT, e1rm } from './fitness-data'
+import * as insights from './insights'
 
 /* =====================================================================
    Подключение ИИ. Ключи API хранятся ТОЛЬКО на этом устройстве
@@ -14,6 +15,7 @@ import { BASE_EXERCISES, EQUIPMENT, e1rm } from './fitness-data'
    ===================================================================== */
 
 export const PRESET_PROVIDERS: Omit<AiProvider, 'id'>[] = [
+  { name: 'Claude через свой сервер (безопасно)', kind: 'cloud', upstream: 'anthropic', baseUrl: '', model: 'claude-sonnet-5-5' },
   { name: 'Claude (Anthropic)', kind: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5' },
   { name: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
   { name: 'OpenRouter', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct' },
@@ -41,6 +43,16 @@ export function providerFor(section: AiSection): AiProvider | undefined {
 }
 
 export async function chat(p: AiProvider, system: string, messages: { role: 'user' | 'assistant'; content: string }[]): Promise<string> {
+  if (p.kind === 'cloud') {
+    // ключ ИИ живёт на сервере (Supabase Edge Function «ai»), в приложении его нет
+    const { cloudAuth } = await import('./cloud')
+    const a = await cloudAuth()
+    if (!a) throw new Error('Войди в облачную синхронизацию (Настройки) — серверный ИИ работает через тот же аккаунт')
+    const r = await httpFetch(`${a.url}/functions/v1/ai`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${a.token}`, apikey: a.anon }, body: JSON.stringify({ upstream: p.upstream || 'anthropic', model: p.model, system, messages }) })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(j.error || (r.status === 404 ? 'Функция «ai» не установлена на сервере — см. инструкцию в Профиль → ИИ' : `Ошибка ${r.status}`))
+    return j.text || ''
+  }
   const key = getKey(p.id)
   const base = p.baseUrl.replace(/\/$/, '')
   if (p.kind === 'anthropic') {
@@ -118,6 +130,7 @@ function sectionContext(d: AppData, s: AiSection) {
     case 'refs': return '## Референсы\n' + d.refs.map(r => `- [${r.status}] ${r.title} ${r.url || ''} — ${r.tags.join(', ')} — ${r.takeaways.slice(0, 200)}`).join('\n')
     case 'skills': return '## Навыки\n' + d.skills.map(k => `- ${k.name}: ${fmtHours(d.sessions.filter(x => k.projectIds.includes(x.projectId)).reduce((a, x) => a + x.activeMs, 0))} практики; обучение: ${d.learning.filter(l => l.skillId === k.id).map(l => `${l.title} ${l.progress}%`).join(', ') || '—'}; практика вручную: ${d.practice.filter(p => p.skillId === k.id).reduce((a, p) => a + p.minutes, 0)} мин`).join('\n')
     case 'work': return buildContext(d)
+    case 'review': return insights.reviewText(insights.weekReview(d, 0)) + '\n\n' + insights.reviewText(insights.weekReview(d, -1)) + '\n\n' + mindContext(d)
     default: return buildContext(d).slice(0, 12000) + '\n' + mindContext(d).slice(0, 3000) + '\n' + d.projects.map(p => `${p.name}: ${fmtHours(projectMs(d, p.id, 7))} за неделю`).join('\n')
   }
 }
@@ -128,6 +141,7 @@ const SECTION_ROLE: Record<AiSection, string> = {
   fun: 'Ты — друг-критик: обсуждаешь игры, аниме, фильмы и книги, советуешь, что посмотреть, и помогаешь вытаскивать из них идеи для своих игр.',
   mind: 'Ты — внимательный собеседник, который помогает рефлексировать и замечать паттерны настроения, сна и энергии. Ты не врач и не ставишь диагнозов; при признаках серьёзного неблагополучия мягко советуешь обратиться к специалисту или близким.',
   refs: 'Ты помогаешь собирать и разбирать референсы: что взять из видео и статей для своих проектов.',
+  review: 'Ты — коуч по продуктивности. Разбираешь неделю пользователя честно и бережно: что продвинулось, что откладывается и почему, где перегруз, что приносит удовольствие. Даёшь 3–5 конкретных шагов на следующую неделю и предлагаешь, какие цели перенести. Учитываешь, что отдых — тоже прогресс.',
   skills: 'Ты — наставник по развитию навыков: составляешь планы обучения, подбираешь практику и проверяешь прогресс.',
   body: 'Ты — тренер и консультант по питанию. Составляешь программы с учётом места (зал/дом), инвентаря, рекордов, замеров и целей. Даёшь ориентиры по КБЖУ. Ты не врач: при болях, травмах и заболеваниях советуешь обратиться к специалисту.',
 }
@@ -137,6 +151,7 @@ const OPS_HELP = `
 - {"op":"addProgram","name":"...","goal":"...","place":"gym|home|outside","daysPerWeek":3,"days":[{"title":"День A","exercises":[{"exId":"x-push-up","name":"Отжимания","sets":3,"reps":"10-12","rest":"90с","note":""}]}],"note":"..."}  (exId бери из списка доступных упражнений)
 - {"op":"logMeal","name":"Гречка с курицей","amount":350,"per":"g","kcal":420,"p":38,"f":9,"c":45,"meal":"lunch"}
 - {"op":"logWorkout","type":"Силовая","place":"gym","minutes":60,"exercises":[{"name":"Приседания со штангой","sets":[{"reps":5,"weight":80}]}],"note":""}
+- {"op":"addIssue","title":"...","kind":"bug|improvement|idea","severity":"low|mid|high|blocker","project":"(необяз.)","steps":"..."}  — баг или улучшение «на потом»
 - {"op":"addRef","title":"...","url":"...","kind":"video","tags":["анимация"],"takeaways":"..."}
 - {"op":"addLearning","skill":"Анимация","title":"Курс ...","type":"course","url":"..."}
 - {"op":"setFitnessGoals","kcalGoal":2600,"proteinGoal":150,"waterGoal":2500,"workoutsPerWeek":4,"weeklyMinutes":240}

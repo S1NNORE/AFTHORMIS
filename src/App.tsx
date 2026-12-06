@@ -41,11 +41,17 @@ import { LockScreen, Onboarding } from './components/Gate'
 import { occurrencesOn, occStart } from './schedule'
 import { startAutoSync } from './sync'
 import { start as startCloud } from './cloud'
+import { startBackups } from './backups'
+import Timeline from './pages/Timeline'
+import Review from './pages/Review'
+import Issues from './pages/Issues'
+import { ModeSwitch } from './components/ModeSwitch'
+import { isQuiet } from './modes'
 
 const PAGES: Record<string, () => JSX.Element> = {
   dashboard: Dashboard, projects: Projects, project: ProjectPage, entity: EntityPage, board: Board, task: TaskPage,
   gallery: Gallery, focus: Focus, stats: Stats, skills: Skills, plans: Plans, trophies: Trophies,
-  inbox: InboxPage, claude: Claude, settings: SettingsPage, schedule: Schedule, fun: Fun, title: TitlePage, recap: Recap, mind: Mind, journal: Mind, refs: Refs, body: Fitness, profile: ProfilePage, sections: SectionsPage,
+  inbox: InboxPage, claude: Claude, settings: SettingsPage, schedule: Schedule, fun: Fun, title: TitlePage, recap: Recap, mind: Mind, journal: Mind, refs: Refs, body: Fitness, profile: ProfilePage, sections: SectionsPage, timeline: Timeline, review: Review, issues: Issues,
 }
 
 const IDLE_GRACE = 2 * 60_000 // до 2 минут без мыши — это «думаю», не простой
@@ -121,6 +127,7 @@ function useDeadlineAlerts() {
     const check = () => {
       const key = 'afthormis-alerted-' + dayKey()
       const seen = new Set<string>(JSON.parse(localStorage.getItem(key) || '[]'))
+      if (isQuiet(useStore.getState().settings)) return // режим восстановления — без тревог о сроках
       const hot = hotTasks(pickData(useStore.getState())).filter(x => (x.h === 'fire' || x.h === 'overdue') && !seen.has(x.t.id))
       if (!hot.length) return
       notify(`🔥 Горит задач: ${hot.length}`, hot.slice(0, 3).map(x => x.t.title).join('\n'))
@@ -308,6 +315,7 @@ function Topbar() {
         <Search size={15} /><span className="grow">Поиск, переход или команда…</span><span className="kbd hide-m">Ctrl K</span>
       </div>
       <div className="grow" />
+      <ModeSwitch />
       {f.running ? (
         <div className="row" style={{ gap: 6 }}>
           <span className="mono gold hide-m" style={{ fontSize: 14 }}>{fmtClock(f.activeMs + f.idleMs)}</span>
@@ -317,8 +325,8 @@ function Topbar() {
       ) : (
         <button className="btn sm hide-m" onClick={() => s.go('focus')}><Play size={13} />Начать сессию</button>
       )}
-      <button className="btn sm" onClick={() => s.go('claude')}><Bot size={14} /><span className="hide-m">Claude</span></button>
-      <button className="btn gold sm" onClick={() => s.setUI({ quickOpen: true })}><Zap size={14} /><span className="hide-m">Запись</span><span className="kbd hide-m" style={{ background: 'rgba(0,0,0,.15)', borderColor: 'rgba(0,0,0,.2)', color: '#1B1505' }}>Q</span></button>
+      <button className="btn sm hide-m" onClick={() => s.go('claude')}><Bot size={14} /><span className="hide-m">Claude</span></button>
+      <button className="btn gold sm hide-m" onClick={() => s.setUI({ quickOpen: true })}><Zap size={14} /><span className="hide-m">Запись</span><span className="kbd hide-m" style={{ background: 'rgba(0,0,0,.15)', borderColor: 'rgba(0,0,0,.2)', color: '#1B1505' }}>Q</span></button>
     </div>
   )
 }
@@ -353,7 +361,7 @@ export default function App() {
   useDeadlineAlerts()
   useReminders()
   useAutoLock()
-  useEffect(() => { initTauri().then(() => startAutoSync()); startCloud().catch(() => {}) }, [])
+  useEffect(() => { initTauri().then(() => startAutoSync()); startCloud().catch(() => {}); startBackups() }, [])
   useEffect(() => {
     if (useStore.getState().settings.autoUpdateCheck === false) return
     const t = setTimeout(() => runCheck(), 6000)

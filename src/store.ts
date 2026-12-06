@@ -19,7 +19,7 @@ interface UI {
   locked: boolean
 }
 
-export const COLLECTIONS = ['projects', 'tasks', 'entities', 'journal', 'media', 'sessions', 'skills', 'results', 'plans', 'notes', 'activity', 'events', 'memories', 'specialDays', 'chats', 'titles', 'refs', 'learning', 'practice', 'exercises', 'workouts', 'programs', 'body', 'prs', 'foods', 'meals', 'water', 'aiChats'] as const
+export const COLLECTIONS = ['projects', 'tasks', 'entities', 'journal', 'media', 'sessions', 'skills', 'results', 'plans', 'notes', 'activity', 'events', 'memories', 'specialDays', 'chats', 'titles', 'refs', 'learning', 'practice', 'exercises', 'workouts', 'programs', 'body', 'prs', 'foods', 'meals', 'water', 'aiChats', 'issues', 'conflicts'] as const
 type CollKey = (typeof COLLECTIONS)[number]
 
 interface Actions {
@@ -332,7 +332,7 @@ export const useStore = create<Store>()(persist((set, get) => {
       get().upsertJournal({ ...(j || {}), date: k, moodLog: log2, mood: avg })
     },
 
-    put: (k, item) => mut(d => { (d as any)[k] = [item, ...(d as any)[k]] }),
+    put: (k, item) => mut(d => { (d as any)[k] = [item, ...(d as any)[k].filter((x: any) => x.id !== (item as any).id)] }),
     patch: (k, id, p) => mut(d => { (d as any)[k] = (d as any)[k].map((x: any) => x.id === id ? { ...x, ...p } : x) }),
     remove: (k, id) => mut(d => { (d as any)[k] = (d as any)[k].filter((x: any) => x.id !== id) }),
     addTitle: t => {
@@ -360,7 +360,7 @@ export function pickData(s: Store): AppData {
     version: s.version, projects: s.projects, tasks: s.tasks, entities: s.entities, journal: s.journal, media: s.media,
     sessions: s.sessions, skills: s.skills, results: s.results, plans: s.plans, notes: s.notes, activity: s.activity,
     achievements: s.achievements, settings: s.settings, events: s.events, memories: s.memories, specialDays: s.specialDays,
-    chats: s.chats, titles: s.titles, refs: s.refs, learning: s.learning, practice: s.practice, exercises: s.exercises, workouts: s.workouts, programs: s.programs, body: s.body, prs: s.prs, foods: s.foods, meals: s.meals, water: s.water, aiChats: s.aiChats, deleted: s.deleted, stamps: s.stamps, deviceId: s.deviceId, savedAt: s.savedAt,
+    chats: s.chats, titles: s.titles, refs: s.refs, learning: s.learning, practice: s.practice, exercises: s.exercises, workouts: s.workouts, programs: s.programs, body: s.body, prs: s.prs, foods: s.foods, meals: s.meals, water: s.water, aiChats: s.aiChats, issues: s.issues, conflicts: s.conflicts, deleted: s.deleted, stamps: s.stamps, deviceId: s.deviceId, savedAt: s.savedAt,
   }
 }
 

@@ -5,6 +5,7 @@ import {
   AlarmClock, Map, Layers, Waves, Coffee, Sparkles, Plus, CheckCircle2, Check, UserPlus, FolderPlus, NotebookPen,
   Image, Play, Trophy, Bot, Music, Palette, Brain, Rocket, Target, Heart, Globe, Pencil, Wand2, Ghost, Cpu, Mic,
   Languages, PenTool, Hammer, Bike, Car, Coins, Gift, Feather, Leaf, Sun, Cloud, Bolt, Crosshair, Castle, Clock, PenLine, Lightbulb, Tv, Popcorn, Briefcase,
+  History, Bug, BedDouble, Compass, Circle, Wrench, CalendarRange, ClipboardCheck, GitMerge, CalendarClock,
 } from 'lucide-react'
 import type { LucideProps } from 'lucide-react'
 import type { FC } from 'react'
@@ -16,6 +17,7 @@ export const ICONS: Record<string, FC<LucideProps>> = {
   AlarmClock, Map, Layers, Waves, Coffee, Sparkles, Plus, CheckCircle2, Check, UserPlus, FolderPlus, NotebookPen,
   Image, Play, Trophy, Bot, Music, Palette, Brain, Rocket, Target, Heart, Globe, Pencil, Wand2, Ghost, Cpu, Mic,
   Languages, PenTool, Hammer, Bike, Car, Coins, Gift, Feather, Leaf, Sun, Cloud, Bolt, Crosshair, Castle, Clock, PenLine, Lightbulb, Tv, Popcorn, Briefcase,
+  History, Bug, BedDouble, Compass, Circle, Wrench, CalendarRange, ClipboardCheck, GitMerge, CalendarClock,
 }
 export const ICON_CHOICES = Object.keys(ICONS)
 

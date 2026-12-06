@@ -17,6 +17,28 @@ function F({ label, children, wide }: { label: string; children: any; wide?: boo
   return <label className="field" style={wide ? { gridColumn: '1 / -1' } : undefined}><span>{label}</span>{children}</label>
 }
 
+function SecureAiHelp() {
+  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="panel" style={{ borderColor: 'rgba(95,211,163,.3)' }}>
+      <div className="row between" style={{ cursor: 'pointer' }} onClick={() => setOpen(!open)}>
+        <div className="row" style={{ gap: 8 }}><ShieldCheck size={16} color="var(--ok)" /><div className="h3">Безопасный режим: ключ ИИ на сервере</div></div><span className="mute2" style={{ fontSize: 12 }}>{open ? 'свернуть' : 'как настроить'}</span>
+      </div>
+      {open && <div style={{ fontSize: 13, marginTop: 12, lineHeight: 1.6 }}>
+        <div className="mute">Ключ хранится в секретах твоего Supabase и никогда не попадает на телефон или ПК. Вызвать ИИ может только тот, кто вошёл в твой аккаунт синхронизации; есть лимит 30 запросов в минуту. Нужна настроенная облачная синхронизация (Настройки → Устройства).</div>
+        <ol style={{ paddingLeft: 18, marginTop: 10 }}>
+          <li>Supabase → <b>Edge Functions</b> → <b>Deploy a new function</b> → <b>Via Editor</b>.</li>
+          <li>Имя функции: <span className="mono gold">ai</span>. Вставь код (кнопка ниже) вместо примера → <b>Deploy</b>.</li>
+          <li>Edge Functions → <b>Secrets</b> → добавь <span className="mono">ANTHROPIC_API_KEY</span> (ключ с console.anthropic.com). Для других моделей — <span className="mono">OPENAI_API_KEY</span> и <span className="mono">OPENAI_BASE_URL</span>.</li>
+          <li>Здесь нажми «Claude через свой сервер (безопасно)» → «Проверить».</li>
+        </ol>
+        <button className="btn sm" style={{ marginTop: 8 }} onClick={async () => { const { AI_FUNCTION_SRC } = await import('../ai-function'); navigator.clipboard.writeText(AI_FUNCTION_SRC); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? '✓ Скопировано' : 'Скопировать код функции'}</button>
+      </div>}
+    </div>
+  )
+}
+
 function AiSettings() {
   const s = useStore()
   const ai = s.settings.ai || { providers: [] }
@@ -33,19 +55,22 @@ function AiSettings() {
         </div>
         <div className="row mute2" style={{ gap: 6, fontSize: 12, marginTop: 12 }}><ShieldCheck size={13} color="var(--ok)" />Ключи API хранятся только на этом устройстве: не синхронизируются, не попадают в бэкапы и в репозиторий.</div>
       </div>
+      <SecureAiHelp />
       {ai.providers.map(p => (
         <div key={p.id} className="panel">
           <div className="row between"><input className="h3" style={{ background: 'none', border: 0, outline: 'none', fontSize: 16 }} value={p.name} onChange={e => upd(p.id, { name: e.target.value })} />
             <div className="row">{ai.defaultId === p.id ? <span className="tag" style={{ color: 'var(--gold)' }}>по умолчанию</span> : <button className="btn ghost sm" onClick={() => save({ defaultId: p.id })}>Сделать основным</button>}
               <button className="btn ghost icon sm" onClick={() => { setKey(p.id, ''); save({ providers: ai.providers.filter(x => x.id !== p.id), defaultId: ai.defaultId === p.id ? ai.providers.find(x => x.id !== p.id)?.id : ai.defaultId }) }}><X size={13} /></button></div></div>
           <div className="grid g3" style={{ marginTop: 10 }}>
-            <F label="Тип"><select className="select" value={p.kind} onChange={e => upd(p.id, { kind: e.target.value as any })}><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI-совместимый</option></select></F>
-            <F label="Адрес API"><input className="input mono" style={{ fontSize: 12 }} value={p.baseUrl} onChange={e => upd(p.id, { baseUrl: e.target.value })} /></F>
+            <F label="Тип"><select className="select" value={p.kind} onChange={e => upd(p.id, { kind: e.target.value as any })}><option value="cloud">Через свой сервер (ключ на сервере)</option><option value="anthropic">Anthropic (Claude), ключ здесь</option><option value="openai">OpenAI-совместимый, ключ здесь</option></select></F>
+            {p.kind === 'cloud' ? <F label="ИИ на сервере"><select className="select" value={p.upstream || 'anthropic'} onChange={e => upd(p.id, { upstream: e.target.value as any })}><option value="anthropic">Claude (ANTHROPIC_API_KEY)</option><option value="openai">OpenAI-совместимый (OPENAI_API_KEY)</option></select></F>
+              : <F label="Адрес API"><input className="input mono" style={{ fontSize: 12 }} value={p.baseUrl} onChange={e => upd(p.id, { baseUrl: e.target.value })} /></F>}
             <F label="Модель"><input className="input mono" style={{ fontSize: 12 }} value={p.model} onChange={e => upd(p.id, { model: e.target.value })} /></F>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
+            {p.kind === 'cloud' ? <div className="grow mute" style={{ fontSize: 12.5 }}><ShieldCheck size={13} color="var(--ok)" style={{ verticalAlign: -2, marginRight: 5 }} />Ключа в приложении нет — запрос идёт через твой Supabase, только после входа в аккаунт.</div> : <>
             <KeyRound size={15} className="mute" />
-            <input type="password" className="input mono" placeholder={p.baseUrl.includes('localhost') ? 'не нужен для локальной модели' : 'ключ API'} defaultValue={getKey(p.id)} onBlur={e => setKey(p.id, e.target.value.trim())} />
+            <input type="password" className="input mono" placeholder={p.baseUrl.includes('localhost') ? 'не нужен для локальной модели' : 'ключ API'} defaultValue={getKey(p.id)} onBlur={e => setKey(p.id, e.target.value.trim())} /></>}
             <button className="btn" onClick={async () => { setTest({ ...test, [p.id]: '…' }); try { const r = await chat(p, 'Ответь одним словом.', [{ role: 'user', content: 'Скажи «работает»' }]); setTest({ ...test, [p.id]: '✓ ' + r.slice(0, 40) }) } catch (e: any) { setTest({ ...test, [p.id]: '✗ ' + e.message }) } }}>Проверить</button>
           </div>
           {test[p.id] && <div style={{ fontSize: 12.5, marginTop: 6, color: test[p.id].startsWith('✓') ? 'var(--ok)' : test[p.id].startsWith('✗') ? 'var(--bad)' : undefined }}>{test[p.id]}</div>}

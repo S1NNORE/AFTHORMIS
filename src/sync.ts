@@ -31,7 +31,14 @@ export function generateKey() {
 
 const LOCAL_ONLY: (keyof AppData['settings'])[] = ['dataFolder', 'sync', 'lock', 'deviceName']
 
-export function mergeData(local: AppData, remote: AppData): AppData {
+/**
+ * Слияние двух копий данных.
+ * Каждый объект (задача, запись, тренировка…) сравнивается отдельно по времени последней правки — побеждает более свежая.
+ * Если объект меняли на ОБОИХ устройствах после последней общей синхронизации (`since`),
+ * проигравшая версия не теряется, а сохраняется в «Конфликты» — её можно восстановить одной кнопкой.
+ */
+export function mergeData(local: AppData, remote: AppData, since = 0): AppData {
+  const conflicts: AppData['conflicts'] = []
   const out: AppData = { ...local }
   const stamps = { ...remote.stamps, ...local.stamps }
   for (const id in remote.stamps) stamps[id] = Math.max(remote.stamps[id] || 0, local.stamps[id] || 0)
@@ -47,6 +54,10 @@ export function mergeData(local: AppData, remote: AppData): AppData {
       const l = L.get(id), r = R.get(id)
       const ls = local.stamps[id] || 0, rs = remote.stamps[id] || 0
       const pick = !l ? r : !r ? l : rs > ls ? r : l
+      if (l && r && since && ls > since && rs > since && k !== 'activity' && k !== 'conflicts' && JSON.stringify(l) !== JSON.stringify(r)) {
+        const loser: any = pick === l ? r : l
+        conflicts.push({ id: `${id}-${Math.max(ls, rs)}`, collection: k, itemId: id, title: loser.title || loser.name || loser.text?.slice(0, 60) || loser.date || id, kept: pick === l ? 'local' : 'remote', other: loser, at: Date.now() })
+      }
       const t = Math.max(l ? ls : 0, r ? rs : 0)
       if (deleted[id] && deleted[id] >= t) continue
       res.push(pick)
@@ -63,6 +74,11 @@ export function mergeData(local: AppData, remote: AppData): AppData {
     const keep: any = {}
     for (const f of LOCAL_ONLY) keep[f] = local.settings[f]
     out.settings = { ...remote.settings, ...keep }
+  }
+  if (conflicts.length) {
+    const have = new Set(out.conflicts.map(c => c.id))
+    out.conflicts = [...conflicts.filter(c => !have.has(c.id)), ...out.conflicts].slice(0, 200)
+    for (const c of conflicts) stamps[c.id] = Date.now()
   }
   out.stamps = stamps
   out.deleted = deleted
@@ -94,7 +110,7 @@ async function applyPackage(blob: Blob, key: string) {
     if (!(await getBlob(id))) await putBlob(id, await zip.file(name)!.async('blob'))
   }
   const st = useStore.getState()
-  const merged = mergeData(pickData(st), remote)
+  const merged = mergeData(pickData(st), remote, st.settings.sync?.lastSync || 0)
   st.replaceData(merged)
   return dev as { deviceId?: string; name?: string; at?: number }
 }

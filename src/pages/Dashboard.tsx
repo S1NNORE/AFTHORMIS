@@ -3,6 +3,8 @@ import { Flame, Play, ChevronRight, Target, CheckCircle2, Clock, Activity, Spark
 import { useStore, pickData } from '../store'
 import { Bar, Ring, TaskRow, Empty, Thumb, ProjBadge } from '../components/ui'
 import { Icon } from '../components/icons'
+import { activeMode, fitsMode, modeProject } from '../modes'
+import { Icon as ModeIcon } from '../components/icons'
 import { projectProgress, milestoneProgress, projectMs, hotTasks, streaks, todayMs, weekSeries, entityProgress, totalMs } from '../derived'
 import { fmtDateLong, fmtHours, ago, parseDay, dayKey, addDays } from '../util'
 import { occurrencesOn, CAT_META, toMin } from '../schedule'
@@ -90,13 +92,14 @@ function TodayPanel() {
 export default function Dashboard() {
   const s = useStore()
   const d = pickData(s)
-  const p = s.projects.find(x => x.id === s.settings.activeProjectId) || s.projects[0]
+  const mode = activeMode(s.settings)
+  const p = s.projects.find(x => x.id === s.settings.activeProjectId) || modeProject(mode, s.projects) || s.projects[0]
   const prog = projectProgress(d, p)
   const pt = s.tasks.filter(t => t.projectId === p.id)
   const done = pt.filter(t => t.status === 'done').length
   const doing = pt.filter(t => t.status === 'doing').length
   const open = pt.filter(t => t.status !== 'done').length
-  const hot = hotTasks(d, 6)
+  const hot = mode?.quiet ? [] : hotTasks(d).filter(x => !mode || fitsMode(mode, x.t) || x.h === 'overdue').slice(0, 6)
   const st = streaks(d)
   const tMs = todayMs(d) + (s.focus.running ? s.focus.activeMs + s.focus.idleMs : 0)
   const goal = s.settings.dailyGoalMinutes * 6e4
@@ -121,6 +124,11 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
+      {mode && <div className="mode-banner" style={{ borderColor: mode.color + '55', background: `linear-gradient(90deg, ${mode.color}1c, transparent)` }}>
+        <ModeIcon name={mode.icon} size={20} color={mode.color} />
+        <div className="grow"><div style={{ fontWeight: 800, color: mode.color }}>Режим «{mode.name}»</div><div className="mute" style={{ fontSize: 13 }}>{mode.tip}</div></div>
+        {mode.quiet && <button className="btn sm" onClick={() => s.go('mind', { tab: 'diary' })}>Как я сейчас?</button>}
+      </div>}
 
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1.55fr) minmax(0,1fr)' }}>
         {/* Главная панель проекта */}
