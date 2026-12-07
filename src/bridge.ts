@@ -2,8 +2,8 @@ import JSZip from 'jszip'
 import { useStore, pickData } from './store'
 import type { AppData } from './types'
 import { buildContext, CLAUDE_MD, applyOps, parseOps } from './assistant'
-import { getBlob, putBlob } from './media'
-import { download, dayKey, fmtHours } from './util'
+import { getBlob, putBlob, makeThumb } from './media'
+import { download, dayKey, fmtHours, uid } from './util'
 import { encryptBlob, decryptBlob, isEncrypted } from './crypto'
 import { normalize } from './empty'
 import { entityProgress, projectMs, projectProgress } from './derived'
@@ -30,7 +30,9 @@ async function ensureFolder(dir: string) {
   const fs = await import('@tauri-apps/plugin-fs')
   for (const sub of ['', '/inbox', '/inbox/processed', '/export', '/media'])
     if (!(await fs.exists(dir + sub))) await fs.mkdir(dir + sub, { recursive: true })
-  if (!(await fs.exists(dir + '/CLAUDE.md'))) await fs.writeTextFile(dir + '/CLAUDE.md', CLAUDE_MD)
+  // инструкция обновляется вместе с программой, чтобы Claude видел новые операции
+  const cur = (await fs.exists(dir + '/CLAUDE.md')) ? await fs.readTextFile(dir + '/CLAUDE.md') : ''
+  if (cur !== CLAUDE_MD) await fs.writeTextFile(dir + '/CLAUDE.md', CLAUDE_MD)
 }
 
 async function writeSnapshot() {
@@ -43,7 +45,62 @@ async function writeSnapshot() {
   await fs.writeTextFile(dir + '/AFTHORMIS_CONTEXT.md', buildContext(d))
 }
 
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
+
+/** addMedia: файл из папки данных → галерея (IndexedDB) + привязка к задаче / доработке */
+async function applyMediaOps(dir: string, ops: any[]) {
+  const fs = await import('@tauri-apps/plugin-fs')
+  const log: string[] = []
+  let ok = 0
+  for (const o of ops) {
+    try {
+      const rel = String(o.file || '').replace(/\\/g, '/').replace(/^\/+/, '')
+      if (!rel || rel.includes('..')) throw new Error('нет пути к файлу')
+      const path = `${dir}/${rel.includes('/') ? rel : 'media/' + rel}`
+      const name = path.split('/').pop()!
+      const mime = MIME[name.split('.').pop()!.toLowerCase()]
+      if (!mime) throw new Error('не картинка и не видео: ' + name)
+      const bytes = await fs.readFile(path)
+      const st = useStore.getState()
+      const d = pickData(st)
+      const low = (x: string) => x.toLowerCase()
+      const proj = o.project ? d.projects.find(p => p.id === o.project || low(p.short) === low(o.project) || low(p.name).includes(low(o.project))) : undefined
+      const ent = o.entity ? d.entities.find(e => e.id === o.entity || low(e.name) === low(o.entity)) : undefined
+      const task = o.task ? d.tasks.find(t => t.id === o.task) || d.tasks.find(t => low(t.title).includes(low(o.task))) : undefined
+      const issue = o.issue ? d.issues.find(i => i.id === o.issue) || d.issues.find(i => low(i.title).includes(low(o.issue))) : undefined
+      const blob = new Blob([bytes], { type: mime })
+      const id = uid()
+      await putBlob(id, blob)
+      const th = await makeThumb(blob)
+      if (th) await putBlob(id + ':thumb', th)
+      st.addMedia({
+        id, name, type: mime.startsWith('video') ? 'video' : 'image', mime, tags: o.tags || [], caption: o.caption || '',
+        createdAt: Date.now(), takenAt: o.date || dayKey(), size: blob.size,
+        projectId: proj?.id ?? task?.projectId ?? ent?.projectId ?? st.settings.activeProjectId,
+        entityId: ent?.id ?? task?.entityId, taskId: task?.id,
+      })
+      if (task) st.updateTask(task.id, { mediaIds: [...task.mediaIds, id] }, 'Добавлен скриншот')
+      if (issue) st.mut(dd => { dd.issues = dd.issues.map(i => i.id === issue.id ? { ...i, mediaIds: [...i.mediaIds, id] } : i) })
+      // исходник убираем, чтобы при повторном запуске не задвоить
+      try {
+        if (!(await fs.exists(dir + '/media/imported'))) await fs.mkdir(dir + '/media/imported', { recursive: true })
+        await fs.rename(path, `${dir}/media/imported/${Date.now()}-${name}`)
+      } catch { /* файл мог лежать вне media — не страшно */ }
+      log.push(`🖼 ${o.caption || name}${task ? ` → «${task.title}»` : ''}`)
+      ok++
+    } catch (err: any) { log.push(`✗ addMedia: ${err.message}`) }
+  }
+  return { ok, log }
+}
+
+let polling = false
 async function pollInbox() {
+  if (polling) return // загрузка картинок может идти дольше интервала — не обрабатываем файл дважды
+  polling = true
+  try { await pollInboxOnce() } finally { polling = false }
+}
+
+async function pollInboxOnce() {
   const dir = useStore.getState().settings.dataFolder
   if (!dir) return
   const fs = await import('@tauri-apps/plugin-fs')
@@ -52,7 +109,10 @@ async function pollInbox() {
     if (!e.isFile || !e.name.endsWith('.json')) continue
     const p = `${dir}/inbox/${e.name}`
     try {
-      const { ok, log } = applyOps(parseOps(await fs.readTextFile(p)))
+      const all = parseOps(await fs.readTextFile(p))
+      const a = applyOps(all.filter(o => o.op !== 'addMedia'))
+      const m = await applyMediaOps(dir, all.filter(o => o.op === 'addMedia'))
+      const ok = a.ok + m.ok, log = [...m.log, ...a.log]
       useStore.getState().toast({ title: `Claude: применено ${ok} изм.`, text: log.slice(0, 4).join(' · '), icon: 'Bot' })
       useStore.getState().log(`Claude обновил данные (${ok})`, undefined, 'Bot')
     } catch (err: any) {

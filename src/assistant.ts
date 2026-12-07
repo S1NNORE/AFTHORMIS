@@ -149,6 +149,8 @@ export type Op =
   | { op: 'updateTask'; match: string; title?: string; status?: TaskStatus; priority?: Priority; due?: string | null; description?: string; category?: TaskCategory }
   | { op: 'addEntity'; project?: string; name: string; kind?: Entity['kind']; group?: string; note?: string; checklist?: string[] }
   | { op: 'checkEntity'; entity: string; items: string[]; done?: boolean }
+  | { op: 'updateEntity'; entity: string; name?: string; group?: string; note?: string; kind?: Entity['kind']; checklist?: (string | { text: string; done?: boolean })[] }
+  | { op: 'addMedia'; file: string; caption?: string; tags?: string[]; project?: string; entity?: string; task?: string; issue?: string; date?: string }
   | { op: 'addJournal'; date?: string; done?: string; problems?: string; decisions?: string; next?: string; ideas?: string; mood?: number; wordOfDay?: string; eventOfDay?: string }
   | { op: 'addNote'; text: string }
   | { op: 'logSession'; project: string; minutes: number; date?: string; note?: string }
@@ -220,6 +222,19 @@ export function applyOps(ops: Op[]): { ok: number; log: string[] } {
           if (unknown.length) st.mut(dd => { dd.entities = dd.entities.map(x => x.id === e.id ? { ...x, checklist: [...x.checklist, ...unknown.map(u => ({ id: uid(), text: cleanTitle(u), done: o.done ?? true, doneAt: o.done ?? true ? Date.now() : undefined }))] } : x) })
           log.push(`✓ ${e.name}: ${o.items.join(', ')}`); break
         }
+        case 'updateEntity': {
+          const e = findEntity(d, o.entity); if (!e) throw new Error('нет сущности ' + o.entity)
+          const old = new Map(e.checklist.map(c => [c.text.toLowerCase(), c]))
+          const checklist = o.checklist?.map(x => {
+            const it = typeof x === 'string' ? { text: x } : x
+            const prev = old.get(it.text.toLowerCase())
+            const done = it.done ?? prev?.done ?? false
+            return { id: prev?.id || uid(), text: it.text, done, doneAt: done ? prev?.doneAt || Date.now() : undefined }
+          })
+          st.updateEntity(e.id, { ...(o.name ? { name: o.name } : {}), ...(o.group !== undefined ? { group: o.group } : {}), ...(o.note !== undefined ? { note: o.note } : {}), ...(o.kind ? { kind: o.kind } : {}), ...(checklist ? { checklist } : {}) })
+          log.push(`~ ${o.name || e.name}`); break
+        }
+        case 'addMedia': throw new Error('картинки принимаются только из папки данных (inbox на ПК)')
         case 'addJournal': {
           const date = o.date || dayKey()
           const j = d.journal.find(x => x.date === date)
@@ -374,7 +389,10 @@ export const CLAUDE_MD = `# AFTHORMIS — инструкция для Claude
   { "op": "addMemory", "title": "Первый плейтест с друзьями", "summary": "...", "thoughts": "...", "rating": 5 },
   { "op": "addTitle", "name": "Frieren", "kind": "anime", "status": "active" },
   { "op": "updateTitle", "match": "Frieren", "progress": { "season": "1", "episode": "19" }, "vibe": "cinema", "addMinutes": 24, "idea": "Подача флешбеков через предметы" },
-  { "op": "addProject", "name": "...", "short": "ABC", "kind": "game" }
+  { "op": "addProject", "name": "...", "short": "ABC", "kind": "game" },
+  { "op": "updateEntity", "entity": "Кайто", "group": "Герои", "note": "...", "checklist": ["Модель", { "text": "Приёмы", "done": true }] },
+  { "op": "addIssue", "title": "...", "kind": "bug", "severity": "mid", "project": "app", "steps": "что не так / что улучшить" },
+  { "op": "addMedia", "file": "media/2026-12-07_kaito-slash.png", "caption": "Кайто: удар клинком", "tags": ["VFX"], "project": "GAME", "entity": "Кайто", "task": "VFX Удар клинком" }
 ]}
 \`\`\`
 
@@ -382,6 +400,12 @@ export const CLAUDE_MD = `# AFTHORMIS — инструкция для Claude
 Статусы: backlog, todo, doing, review, done. Приоритеты: low, mid, high, critical.
 Категории событий: class, work, reminder, sport, life, event, other. Дни недели: 0=Вс … 6=Сб.
 Ключи планов: год \`2026\`, месяц \`2026-12\`, неделя \`2026-W49\`, день \`2026-12-06\`.
+
+## Скриншоты и видео
+Положи файл (png, jpg, webp, gif, mp4, webm) в папку данных — обычно в \`media/\` — и добавь в inbox операцию \`addMedia\` с путём относительно папки данных. Приложение загрузит его в галерею, привяжет к проекту / персонажу / задаче / доработке и уберёт исходник в \`media/imported/\`.
+
+## Доработки
+\`addIssue\` — баг, улучшение или идея в разделе «Доработки». \`project\`: \`app\` — сама программа, иначе короткое имя проекта. kind: bug, improvement, idea. severity: low, mid, high, blocker.
 
 ## Типичные запросы
 - «Добавил Кайто, модель и способности готовы, осталось VFX» → checkEntity + addTask на оставшееся + addJournal.
